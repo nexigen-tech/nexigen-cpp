@@ -35,12 +35,14 @@ namespace {
 struct FullLoggerModel {
     detail::LevelControl levels_{};
     LogLevel last_level{LogLevel::Verbose};
+    std::source_location last_location{};
     int calls{0};
 
     void set_level(LogLevel lv) noexcept { levels_.set_level(lv); }
     [[nodiscard]] LogLevel level() const noexcept { return levels_.level(); }
-    template <class... A> void log(LogLevel lv, detail::format_param_t<A...>, A&&...) noexcept {
+    template <class... A> void log(LogLevel lv, detail::format_param_t<A...> f, A&&...) noexcept {
         last_level = lv;
+        last_location = f.loc;
         ++calls;
     }
     NX_CONV_5()
@@ -49,7 +51,18 @@ struct FullLoggerModel {
     }
     [[nodiscard]] Status flush() noexcept { return {}; }
 };
+// @scenario logging/logger-concept#Conforming type satisfies the concept
 static_assert(nexigen::logging::concepts::Logger<FullLoggerModel>);
+
+// @scenario logging/logger-concept#Argument packs are accepted
+static_assert(requires(FullLoggerModel m) {
+    { m.verbose("count {}", 1) } noexcept -> std::same_as<void>;
+    { m.debug("count {}", 1) } noexcept -> std::same_as<void>;
+    { m.info("count {}", 1) } noexcept -> std::same_as<void>;
+    { m.warning("count {}", 1) } noexcept -> std::same_as<void>;
+    { m.error("count {}", 1) } noexcept -> std::same_as<void>;
+    { m.fatal("count {}", 1) } noexcept -> std::same_as<void>;
+});
 
 /// Failing member for the composite flush parity test (analysis #21 /
 /// change fix-p2-observability-and-writers): carries its own error code so
@@ -73,6 +86,7 @@ struct NoFatalModel { // fatal omitted entirely
     NX_CONV_5()
     [[nodiscard]] Status flush() noexcept { return {}; }
 };
+// @scenario logging/logger-concept#Convenience set is part of the contract
 static_assert(!nexigen::logging::concepts::Logger<NoFatalModel>);
 
 struct NoFlushModel { // flush omitted entirely
@@ -84,6 +98,7 @@ struct NoFlushModel { // flush omitted entirely
         log(LogLevel::Fatal, f, std::forward<A>(a)...);
     }
 };
+// @scenario logging/logger-concept#Missing member rejects the concept
 static_assert(!nexigen::logging::concepts::Logger<NoFlushModel>);
 
 struct LevelNonconstModel { // level() loses const
@@ -121,6 +136,7 @@ struct LogReturnsStatusModel { // old surface: log() returns Status, not void
     template <class... A> void fatal(detail::format_param_t<A...>, A&&...) noexcept {}
     [[nodiscard]] Status flush() noexcept { return {}; }
 };
+// @scenario logging/logger-concept#Wrong signature rejects the concept
 static_assert(!nexigen::logging::concepts::Logger<LogReturnsStatusModel>);
 
 struct InfoNeedsLocationModel { // info() demands an explicit location arg
@@ -141,6 +157,13 @@ struct InfoNeedsLocationModel { // info() demands an explicit location arg
 static_assert(!nexigen::logging::concepts::Logger<InfoNeedsLocationModel>);
 
 #undef NX_CONV_5
+
+/// Call site whose location must be captured through the convenience method.
+void drive_location_probe(FullLoggerModel& model, int& line_out) {
+    const int call_line = __LINE__ + 2;
+    line_out = call_line;
+    model.warning("disk low at {}", 7);
+}
 
 // --- levels suite (task 2.3 / spec logging/log-level, logging/logger-concept).
 void test_levels() {
@@ -173,6 +196,31 @@ void test_levels() {
     model.set_level(LogLevel::Error);
     NX_CHECK(model.level() == LogLevel::Error);
 
+    // Convenience location capture: the defaulted source_location resolves at
+    // the caller statement, not inside the convenience mixin.
+    FullLoggerModel location_model{};
+    int warning_line = 0;
+    drive_location_probe(location_model, warning_line);
+    // @scenario logging/logger-concept#Location comes from the caller
+    NX_CHECK(location_model.last_level == LogLevel::Warning);
+    NX_CHECK(std::string_view(location_model.last_location.file_name()) ==
+             std::string_view(__FILE__));
+    NX_CHECK(location_model.last_location.line() == static_cast<std::uint_least32_t>(warning_line));
+    NX_CHECK(std::string_view(location_model.last_location.function_name())
+                 .find("drive_location_probe") != std::string_view::npos);
+
+    // Explicit log() path still carries the supplied level and call-site location.
+    const int explicit_line = __LINE__ + 1;
+    location_model.log(LogLevel::Error, "text");
+    // @scenario logging/logger-concept#Explicit log path still available
+    NX_CHECK(location_model.last_level == LogLevel::Error);
+    NX_CHECK(location_model.last_location.line() ==
+             static_cast<std::uint_least32_t>(explicit_line));
+    NX_CHECK(std::string_view(location_model.last_location.file_name()) ==
+             std::string_view(__FILE__));
+    NX_CHECK(std::string_view(location_model.last_location.function_name()).find("test_levels") !=
+             std::string_view::npos);
+
     // Relaxed runtime-control smoke (spec: "Reads and writes need no
     // synchronization primitives"): setter alternates two thresholds, reader
     // must only ever observe one of them. TSan must call this race-free.
@@ -193,6 +241,7 @@ void test_levels() {
             }
         }
     });
+    // @scenario logging/log-level#Reads and writes need no synchronization primitives
     NX_CHECK(bad == 0); // jthread destructors join both threads
     std::printf("levels: relaxed control smoke clean (bad=%d)\n", bad);
 
@@ -207,6 +256,54 @@ void test_levels() {
         const core::Status flushed = composite.flush();
         NX_CHECK(!flushed.has_value());
         NX_CHECK(flushed.error() == core::ErrorCode::InvalidArgument);
+    }
+
+    // A mismatched replacement type fails to compile; a matching call compiles.
+    {
+        const std::filesystem::path root =
+            std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+        const std::string base = unique_path("format_api_probe");
+        const std::string good_source = base + "_good.cpp";
+        const std::string bad_source = base + "_bad.cpp";
+        const std::string good_log = base + "_good.log";
+        const std::string bad_log = base + "_bad.log";
+        {
+            std::ofstream out(good_source, std::ios::binary | std::ios::trunc);
+            out << "#include <nexigen/logging/null_logger.hpp>\n"
+                   "void good() {\n"
+                   "    nexigen::logging::NullLogger logger{};\n"
+                   "    logger.info(\"value {:d}\", 42);\n"
+                   "}\n";
+        }
+        {
+            std::ofstream out(bad_source, std::ios::binary | std::ios::trunc);
+            out << "#include <nexigen/logging/null_logger.hpp>\n"
+                   "#include <string>\n"
+                   "void bad() {\n"
+                   "    nexigen::logging::NullLogger logger{};\n"
+                   "    const std::string value{\"s\"};\n"
+                   "    logger.info(\"value {:d}\", value);\n"
+                   "}\n";
+        }
+        const std::string common =
+            "c++ -std=c++23 -fno-exceptions -fno-rtti -I'" + (root / "include").string() + "' ";
+        NX_CHECK(
+            std::system((common + "-fsyntax-only '" + good_source + "' >'" + good_log + "' 2>&1")
+                            .c_str()) == 0);
+        const int bad_status = std::system(
+            (common + "-fsyntax-only '" + bad_source + "' >'" + bad_log + "' 2>&1").c_str());
+        // @scenario logging/format-api#Mismatched replacement type is a build error
+        NX_CHECK(bad_status != 0);
+        std::ifstream in(bad_log, std::ios::binary);
+        const std::string error{std::istreambuf_iterator<char>(in),
+                                std::istreambuf_iterator<char>()};
+        NX_CHECK(error.find("value {:d}") != std::string::npos ||
+                 error.find("format") != std::string::npos ||
+                 error.find("consteval") != std::string::npos ||
+                 error.find("constant expression") != std::string::npos);
+        for (const std::string& path : {good_source, bad_source, good_log, bad_log}) {
+            static_cast<void>(std::remove(path.c_str()));
+        }
     }
 }
 

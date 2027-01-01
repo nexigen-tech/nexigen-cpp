@@ -1,11 +1,21 @@
 // Split from metrics_test.cpp: nexigen::metrics sinks.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <nexigen/contracts/metric_labels.hpp>
 #include "../support/test_time_base.hpp"
 
+#include <utility>
+
 namespace {
+
+template <class T>
+concept SinkDeserializableFromJson =
+    requires(const nlohmann::json& j, T& value) { from_json(j, value); };
+
+// @scenario metrics/metric-sinks#Rebinding is construction, not deserialization
+static_assert(!SinkDeserializableFromJson<metrics::JsonFileMetricSink>);
 
 void test_sinks_null_console() {
     // Null sink: a true no-op under an armed arena.
@@ -20,14 +30,19 @@ void test_sinks_null_console() {
         batch.record_capacity = 1;
         const std::size_t armed = g_alloc_used;
         const Status delivered = null_sink.on_event(batch);
+        // @scenario metrics/metric-sinks#Null sink flush succeeds
         const Status flushed = null_sink.flush();
         NX_CHECK(delivered.has_value() && flushed.has_value());
         NX_CHECK(g_alloc_used == armed);
+        // @scenario metrics/metric-sinks#Null sink diagnostics contract
         NX_CHECK(metrics::to_string(null_sink) == null_sink.to_string());
+        NX_CHECK(!null_sink.to_string().empty());
+        NX_CHECK(std::format("{}", null_sink) == null_sink.to_string());
         nlohmann::json j = null_sink;
         NX_CHECK(j.is_object());
         metrics::NullMetricSink parsed{};
         metrics::from_json(j, parsed);
+        NX_CHECK(parsed.to_string() == null_sink.to_string());
     }
 
     // Console sink: a pipe fixture renders metric names and values.
@@ -50,7 +65,9 @@ void test_sinks_null_console() {
         batch.record_capacity = 2;
 
         metrics::ConsoleMetricSink console{fds[1]};
+        // @scenario metrics/metric-sinks#Batch is rendered and written
         NX_CHECK(console.on_event(batch).has_value());
+        // @scenario metrics/metric-sinks#Console sink flush succeeds
         NX_CHECK(console.flush().has_value());
         ::close(fds[1]);
         char buffer[4096];
@@ -62,20 +79,25 @@ void test_sinks_null_console() {
             NX_CHECK(text.find("pipe_metric") != std::string_view::npos);
             NX_CHECK(text.find("second_metric") != std::string_view::npos);
             NX_CHECK(text.find("7") != std::string_view::npos);
+            NX_CHECK(text.find("-11") != std::string_view::npos);
         }
         ::close(fds[0]);
 
         // Closed descriptor: SystemError, no abort.
         metrics::ConsoleMetricSink broken{-1};
+        // @scenario metrics/metric-sinks#Write failures surface
         const Status failed = broken.on_event(batch);
         NX_CHECK(!failed.has_value());
         NX_CHECK(failed.error() == ErrorCode::SystemError);
 
         // Diagnostics / JSON contract (the fd round-trips).
+        // @scenario metrics/metric-sinks#Console sink diagnostics contract
         NX_CHECK(metrics::to_string(console) == console.to_string());
         NX_CHECK(std::format("{}", console) == console.to_string());
         NX_CHECK(console.to_string().find("fd=") != std::string::npos);
+        NX_CHECK(console.to_string() == "ConsoleMetricSink(fd=" + std::to_string(fds[1]) + ")");
         nlohmann::json j = console;
+        NX_CHECK(j["fd"] == fds[1]);
         metrics::ConsoleMetricSink restored{99};
         metrics::from_json(j, restored);
         NX_CHECK(restored.to_string() == console.to_string()); // fd round-trips
@@ -106,6 +128,7 @@ void test_sinks_json_write(const char* path, metrics::JsonFileMetricSink& sink,
         NX_CHECK(sink.flush().has_value());
 
         const std::vector<std::string> lines = read_lines(path);
+        // @scenario metrics/metric-sinks#Batch becomes one JSON line
         NX_CHECK(lines.size() == 2U); // one parseable JSON object per batch
         for (const std::string& line : lines) {
             const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
@@ -149,9 +172,13 @@ void test_sinks_json_records(const nlohmann::json& parsed) {
                 const auto records_it = parsed.find("records");
                 NX_CHECK(records_it != parsed.end() && records_it->is_array());
                 if (records_it != parsed.end() && records_it->is_array() && !records_it->empty()) {
+                    NX_CHECK(records_it->size() == 1U);
+                    NX_CHECK((*records_it)[0]["kind"] == "Counter");
+                    NX_CHECK((*records_it)[0]["value"] == 5U);
                     const auto meter_it = (*records_it)[0].find("meter");
                     NX_CHECK(meter_it != (*records_it)[0].end() && meter_it->is_string());
                     if (meter_it != (*records_it)[0].end() && meter_it->is_string()) {
+                        // @scenario metrics/metric-sinks#JSON strings are escaped
                         // Escaped strings round-trip.
                         NX_CHECK(meter_it->get<std::string>() == "quote\"slash\\ctrl\x01");
                     }
@@ -184,6 +211,8 @@ void test_sinks_json_diagnostics(metrics::JsonFileMetricSink& sink,
         metrics::JsonFileMetricSinkConfig config_back{};
         metrics::from_json(config_json, config_back);
         NX_CHECK(config_back.path == config.path && config_back.append == config.append);
+        // @scenario metrics/metric-sinks#File sink configuration diagnostics
+        NX_CHECK(!config.to_string().empty());
         NX_CHECK(metrics::to_string(config) == config.to_string());
         NX_CHECK(std::format("{}", config) == config.to_string());
     }
@@ -208,11 +237,15 @@ void test_sinks_json_composite() {
     {
         metrics::CompositeMetricSink<metrics::NullMetricSink, metrics::ConsoleMetricSink> composite{
             metrics::NullMetricSink{}, metrics::ConsoleMetricSink{-1}};
+        // @scenario metrics/metric-sinks#Composite diagnostics contract
         NX_CHECK(composite.to_string().find("members=2") != std::string::npos);
         NX_CHECK(metrics::to_string(composite) == composite.to_string());
         NX_CHECK(std::format("{}", composite) == composite.to_string());
         nlohmann::json j = composite;
+        NX_CHECK(j["type"] == "CompositeMetricSink");
         NX_CHECK(j["members"] == 2U);
+        static_assert(
+            !SinkDeserializableFromJson<metrics::CompositeMetricSink<metrics::NullMetricSink>>);
     }
 }
 
@@ -253,6 +286,7 @@ void test_sinks_json_file(const char* path) {
 // --- JSON-lines file sink (spec metrics/metric-sinks; task 11.2) plus the
 // composite diagnostics surface (task 11.3).
 void check_sinks_json_full_schema_record(const nlohmann::json& record) {
+    // @scenario metrics/metric-sinks#Added fields survive a JSON parse
     NX_CHECK(record.contains("concurrency"));
     NX_CHECK(record.contains("meter"));
     NX_CHECK(record.contains("version"));
@@ -264,6 +298,10 @@ void check_sinks_json_full_schema_record(const nlohmann::json& record) {
     } else if (record["kind"] == "Gauge") {
         NX_CHECK(record["value"] == -11);
     } else if (record["kind"] == "DescriptiveStatistics") {
+        // @scenario metrics/metric-sinks#Statistics record is complete
+        NX_CHECK(record["concurrency"] == "SingleThreaded");
+        NX_CHECK(record["access"] == "Readable");
+        NX_CHECK(record["reset"] == "Cumulative");
         NX_CHECK(record["count"] == 3U);
         NX_CHECK(record["min"].get<double>() == 1.0);
         NX_CHECK(record["max"].get<double>() == 5.0);
@@ -273,6 +311,8 @@ void check_sinks_json_full_schema_record(const nlohmann::json& record) {
         NX_CHECK(record["dropped_samples"] == 1U);
         NX_CHECK(record["last_value"].get<double>() == 4.0);
     } else if (record["kind"] == "ExplicitHistogram") {
+        // @scenario metrics/metric-sinks#Histogram record is complete
+        NX_CHECK(record["concurrency"] == "MultiThreaded");
         NX_CHECK(record["count"] == 9U);
         NX_CHECK(record["sum"].get<double>() == 42.5);
         NX_CHECK(record["min"].get<double>() == 1.0);
@@ -291,6 +331,7 @@ void check_sinks_json_full_schema_record(const nlohmann::json& record) {
         NX_CHECK(record["buckets_count"][0] == 4U);
         NX_CHECK(record["buckets_count"][1] == 5U);
     } else if (record["kind"] == "ExponentialHistogram") {
+        NX_CHECK(record["concurrency"] == "MultiThreaded");
         NX_CHECK(record["count"] == 6U);
         NX_CHECK(record["sum"].get<double>() == 21.0);
         NX_CHECK(record["configured_scale"] == 10);
@@ -577,6 +618,7 @@ void test_sinks_json_round_trip() {
         const auto records_it = parsed.find("records");
         NX_CHECK(records_it != parsed.end() && records_it->is_array());
         if (records_it != parsed.end() && records_it->is_array()) {
+            // @scenario metrics/metric-sinks#Sink record round-trips
             NX_CHECK(records_it->size() == 7U);
             std::size_t index = 0;
             for (const auto& entry : *records_it) {
@@ -595,6 +637,7 @@ void test_sinks_json_round_trip() {
             }
             // The whole-number double gauge stays a JSON float, so the reader
             // recovers gauge_double instead of gauge_int.
+            // @scenario metrics/metric-sinks#Double gauge preserves its type
             NX_CHECK((*records_it)[2]["value"].is_number_float());
             NX_CHECK((*records_it)[2]["value"].get<double>() == 5.0);
         }
@@ -720,6 +763,7 @@ void test_sinks_time_base_source() {
         char expected[31];
         chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono) + 3'600'000'000'000LL,
                                       expected);
+        // @scenario metrics/metric-sinks#Monotonic instant is the source of truth
         NX_CHECK(parsed.at("timestamp").get<std::string>() == std::string_view(expected, 30U));
         NX_CHECK(parsed.at("mono_ns").get<std::uint64_t>() == mono);
     }
@@ -727,6 +771,387 @@ void test_sinks_time_base_source() {
 
     chrono::TimeBaseClock::detach();
     nexigen::tests::install_test_time_base();
+}
+
+std::vector<std::string> read_jsonl_lines(const char* path) {
+    std::vector<std::string> lines;
+    std::ifstream input(path);
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.empty()) {
+            lines.push_back(line);
+        }
+    }
+    return lines;
+}
+
+metrics::MetricBatchSnapshot make_counter_batch(metrics::MetricRecord& record, const char* name,
+                                                std::uint64_t value) {
+    std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "%s", name);
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = value;
+    metrics::MetricBatchSnapshot batch{};
+    const auto stamp = chrono::Timestamp::now();
+    batch.stamp = stamp ? *stamp : chrono::Timestamp{};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    return batch;
+}
+
+struct MetricLineReaderResult {
+    std::string timestamp;
+    std::vector<metrics::MetricRecord> records;
+};
+
+bool read_metric_jsonl_line(std::string_view line, MetricLineReaderResult& out) {
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        return false;
+    }
+    const auto timestamp = parsed.find("timestamp");
+    if (timestamp == parsed.end() || !timestamp->is_string()) {
+        return false;
+    }
+    const auto records_it = parsed.find("records");
+    if (records_it == parsed.end() || !records_it->is_array()) {
+        return false;
+    }
+    out.timestamp = timestamp->get<std::string>();
+    out.records.clear();
+    for (const auto& entry : *records_it) {
+        metrics::MetricRecord record{};
+        metrics::from_json_sink_record(entry, record);
+        out.records.push_back(record);
+    }
+    return true;
+}
+
+void test_sinks_callbacks_allocation_free() {
+    int console_fds[2]{-1, -1};
+    int composite_fds[2]{-1, -1};
+    NX_CHECK(::pipe(console_fds) == 0);
+    NX_CHECK(::pipe(composite_fds) == 0);
+
+    char json_path[] = "/tmp/nexigen_metrics_alloc_json_XXXXXX";
+    char composite_path[] = "/tmp/nexigen_metrics_alloc_composite_XXXXXX";
+    const int json_fd = ::mkstemp(json_path);
+    const int composite_fd = ::mkstemp(composite_path);
+    NX_CHECK(json_fd >= 0 && composite_fd >= 0);
+    if (json_fd >= 0) {
+        ::close(json_fd);
+    }
+    if (composite_fd >= 0) {
+        ::close(composite_fd);
+    }
+
+    metrics::MetricRecord records[2]{};
+    std::snprintf(records[0].identity.metric_name, sizeof(records[0].identity.metric_name),
+                  "alloc_counter");
+    records[0].kind = metrics::MetricKind::Counter;
+    records[0].scalar.counter = 3;
+    std::snprintf(records[1].identity.metric_name, sizeof(records[1].identity.metric_name),
+                  "alloc_gauge");
+    records[1].kind = metrics::MetricKind::Gauge;
+    records[1].scalar.gauge_int = -4;
+    records[1].scalar.is_double = false;
+    metrics::MetricBatchSnapshot batch{};
+    const auto stamp = chrono::Timestamp::now();
+    batch.stamp = stamp ? *stamp : chrono::Timestamp{};
+    batch.records = records;
+    batch.record_count = 2;
+    batch.record_capacity = 2;
+
+    metrics::NullMetricSink null_sink;
+    metrics::ConsoleMetricSink console{console_fds[1]};
+    metrics::JsonFileMetricSink json_sink{
+        metrics::JsonFileMetricSinkConfig{std::string(json_path), "", false}};
+    metrics::JsonFileMetricSink composite_json{
+        metrics::JsonFileMetricSinkConfig{std::string(composite_path), "", false}};
+    metrics::CompositeMetricSink<metrics::NullMetricSink, metrics::ConsoleMetricSink,
+                                 metrics::JsonFileMetricSink>
+        composite{metrics::NullMetricSink{}, metrics::ConsoleMetricSink{composite_fds[1]},
+                  std::move(composite_json)};
+
+    const std::size_t armed_arena = g_alloc_used;
+    const std::size_t armed_heap = heap_in_use();
+    // @scenario metrics/metric-sinks#Sink callbacks are allocation-free
+    NX_CHECK(null_sink.on_event(batch).has_value());
+    NX_CHECK(console.on_event(batch).has_value());
+    NX_CHECK(json_sink.on_event(batch).has_value());
+    NX_CHECK(composite.on_event(batch).has_value());
+    NX_CHECK(g_alloc_used == armed_arena);
+    NX_CHECK(heap_in_use() == armed_heap);
+
+    ::close(console_fds[0]);
+    ::close(console_fds[1]);
+    ::close(composite_fds[0]);
+    ::close(composite_fds[1]);
+    ::unlink(json_path);
+    ::unlink(composite_path);
+}
+
+void test_sinks_null_provider_harvest_noop() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderDraft config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("noop", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto counter = (*meter)->create_counter<ST, Readable, Cumulative>("hits");
+    NX_CHECK(counter.has_value());
+    if (counter) {
+        (*counter)->add(3);
+    }
+    const std::size_t armed_arena = g_alloc_used;
+    const std::size_t armed_heap = heap_in_use();
+    // @scenario metrics/metric-sinks#Null sink is a true no-op
+    NX_CHECK(provider.collect_now().has_value());
+    NX_CHECK(g_alloc_used == armed_arena);
+    NX_CHECK(heap_in_use() == armed_heap);
+}
+
+void test_sinks_json_app_config_contract() {
+    char app_path[] = "/tmp/nexigen_metrics_sink_app_XXXXXX";
+    const int app_fd = ::mkstemp(app_path);
+    NX_CHECK(app_fd >= 0);
+    if (app_fd >= 0) {
+        ::close(app_fd);
+    }
+    {
+        const std::string app_name = "demo\"app";
+        metrics::JsonFileMetricSinkConfig config{std::string(app_path), app_name, false};
+        metrics::JsonFileMetricSink sink{config};
+        config.app_name = "mutated-later";
+        metrics::MetricRecord record{};
+        const auto batch = make_counter_batch(record, "app_metric", 1U);
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+        const std::vector<std::string> lines = read_jsonl_lines(app_path);
+        NX_CHECK(lines.size() == 1U);
+        if (lines.size() == 1U) {
+            const nlohmann::json parsed = nlohmann::json::parse(lines[0], nullptr, false);
+            NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+            if (parsed.is_object()) {
+                // @scenario metrics/metric-sinks#Batch line carries the app field
+                NX_CHECK(parsed.contains("app") && parsed["app"] == app_name);
+            }
+        }
+    }
+    ::unlink(app_path);
+
+    char empty_path[] = "/tmp/nexigen_metrics_sink_empty_app_XXXXXX";
+    const int empty_fd = ::mkstemp(empty_path);
+    NX_CHECK(empty_fd >= 0);
+    if (empty_fd >= 0) {
+        ::close(empty_fd);
+    }
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(empty_path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord record{};
+        const auto batch = make_counter_batch(record, "no_app_metric", 2U);
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+        const std::vector<std::string> lines = read_jsonl_lines(empty_path);
+        NX_CHECK(lines.size() == 1U);
+        if (lines.size() == 1U) {
+            const nlohmann::json parsed = nlohmann::json::parse(lines[0], nullptr, false);
+            NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+            if (parsed.is_object()) {
+                // @scenario metrics/metric-sinks#Empty app name is omitted or empty
+                NX_CHECK(!parsed.contains("app") || parsed["app"] == "");
+                NX_CHECK(parsed.contains("records") && parsed["records"].size() == 1U);
+            }
+        }
+    }
+    ::unlink(empty_path);
+
+    const metrics::JsonFileMetricSinkConfig round_config{"/tmp/nexigen-metrics-config.jsonl",
+                                                         "config-app", false};
+    const nlohmann::json encoded = round_config;
+    metrics::JsonFileMetricSinkConfig decoded{};
+    metrics::from_json(encoded, decoded);
+    // @scenario metrics/metric-sinks#File sink configuration round-trip
+    NX_CHECK(decoded.path == round_config.path);
+    NX_CHECK(decoded.append == round_config.append);
+    NX_CHECK(decoded.app_name == round_config.app_name);
+}
+
+void test_sinks_json_append_order() {
+    char path[] = "/tmp/nexigen_metrics_sink_append_XXXXXX";
+    const int fd = ::mkstemp(path);
+    NX_CHECK(fd >= 0);
+    if (fd >= 0) {
+        ::close(fd);
+    }
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord record{};
+        const auto batch = make_counter_batch(record, "append_metric", 1U);
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", true};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord record{};
+        const auto batch_two = make_counter_batch(record, "append_metric", 2U);
+        NX_CHECK(sink.on_event(batch_two).has_value());
+        const auto batch_three = make_counter_batch(record, "append_metric", 3U);
+        NX_CHECK(sink.on_event(batch_three).has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+    const std::vector<std::string> lines = read_jsonl_lines(path);
+    // @scenario metrics/metric-sinks#Multiple batches append
+    NX_CHECK(lines.size() == 3U);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const nlohmann::json parsed = nlohmann::json::parse(lines[i], nullptr, false);
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (parsed.is_object()) {
+            NX_CHECK(parsed["records"].size() == 1U);
+            NX_CHECK(parsed["records"][0]["kind"] == "Counter");
+            NX_CHECK(parsed["records"][0]["value"].get<std::uint64_t>() == i + 1U);
+        }
+    }
+    ::unlink(path);
+}
+
+void test_sinks_json_failure_contract() {
+    metrics::MetricRecord record{};
+    const auto batch = make_counter_batch(record, "failure_metric", 4U);
+
+    {
+        metrics::JsonFileMetricSinkConfig config{"/nonexistent-nexigen-dir/failure.jsonl", "",
+                                                 false};
+        metrics::JsonFileMetricSink sink{config};
+        NX_CHECK(!sink.is_open());
+        // @scenario metrics/metric-sinks#Open and write failures surface
+        const Status open_failed = sink.on_event(batch);
+        NX_CHECK(!open_failed.has_value());
+        NX_CHECK(open_failed.error() == ErrorCode::SystemError);
+    }
+
+    char path[] = "/tmp/nexigen_metrics_sink_failure_XXXXXX";
+    const int fd = ::mkstemp(path);
+    NX_CHECK(fd >= 0);
+    if (fd >= 0) {
+        ::close(fd);
+    }
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::JsonFileMetricSink moved{std::move(sink)};
+        NX_CHECK(moved.is_open());
+        const Status write_failed = sink.on_event(batch);
+        NX_CHECK(!write_failed.has_value());
+        NX_CHECK(write_failed.error() == ErrorCode::SystemError);
+    }
+    NX_CHECK(read_jsonl_lines(path).empty());
+    ::unlink(path);
+}
+
+void test_sinks_json_flush_contract() {
+    char path[] = "/tmp/nexigen_metrics_sink_flush_XXXXXX";
+    const int fd = ::mkstemp(path);
+    NX_CHECK(fd >= 0);
+    if (fd >= 0) {
+        ::close(fd);
+    }
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord record{};
+        const auto batch = make_counter_batch(record, "flush_metric", 8U);
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+        const std::vector<std::string> lines = read_jsonl_lines(path);
+        // @scenario metrics/metric-sinks#Flush persists pending data
+        NX_CHECK(lines.size() == 1U);
+        if (lines.size() == 1U) {
+            const nlohmann::json parsed = nlohmann::json::parse(lines[0], nullptr, false);
+            NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        }
+    }
+    metrics::JsonFileMetricSinkConfig broken_config{"/nonexistent-nexigen-dir/flush.jsonl", "",
+                                                    false};
+    metrics::JsonFileMetricSink broken{broken_config};
+    const Status flush_failed = broken.flush();
+    NX_CHECK(!flush_failed.has_value());
+    NX_CHECK(flush_failed.error() == ErrorCode::SystemError);
+    ::unlink(path);
+}
+
+void test_sinks_json_scratch_overflow_counts() {
+    char path[] = "/tmp/nexigen_metrics_sink_overflow_XXXXXX";
+    const int fd = ::mkstemp(path);
+    NX_CHECK(fd >= 0);
+    if (fd >= 0) {
+        ::close(fd);
+    }
+    metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+    metrics::JsonFileMetricSink sink{config};
+    NX_CHECK(sink.is_open());
+    NX_CHECK(sink.to_string().find("discarded_batches=0") != std::string::npos);
+
+    metrics::MetricRecord many[300]{};
+    const auto fill_name = [](char (&field)[metrics::max_name_length + 1U]) {
+        std::memset(field, 'a', sizeof(field) - 1U);
+        field[sizeof(field) - 1U] = '\0';
+    };
+    for (auto& record : many) {
+        record.kind = metrics::MetricKind::Counter;
+        fill_name(record.identity.meter_name);
+        fill_name(record.identity.meter_version);
+        fill_name(record.identity.metric_name);
+        fill_name(record.identity.unit);
+        record.scalar.counter = 1;
+    }
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = many;
+    batch.record_count = 300;
+    batch.record_capacity = 300;
+
+    // @scenario metrics/metric-sinks#Scratch overflow discards the batch and counts it
+    const Status first_overflow = sink.on_event(batch);
+    NX_CHECK(!first_overflow.has_value());
+    NX_CHECK(first_overflow.error() == ErrorCode::BufferFull);
+    NX_CHECK(read_jsonl_lines(path).empty());
+    NX_CHECK(sink.to_string().find("discarded_batches=1") != std::string::npos);
+    const Status second_overflow = sink.on_event(batch);
+    NX_CHECK(!second_overflow.has_value());
+    NX_CHECK(second_overflow.error() == ErrorCode::BufferFull);
+    NX_CHECK(sink.to_string().find("discarded_batches=2") != std::string::npos);
+    NX_CHECK(read_jsonl_lines(path).empty());
+    ::unlink(path);
+}
+
+void test_metric_jsonl_legacy_line_reader() {
+    constexpr std::string_view legacy =
+        R"({"timestamp":"2026-12-31T00:00:00.000000000Z","records":[{"meter":"legacy","version":"1.0","metric":"hits","kind":"Counter","concurrency":"SingleThreaded","access":"Readable","reset":"Cumulative","value":5}]})";
+    MetricLineReaderResult parsed{};
+    // @scenario metrics/metric-sinks#Legacy lines remain readable
+    NX_CHECK(read_metric_jsonl_line(legacy, parsed));
+    NX_CHECK(parsed.timestamp == "2026-12-31T00:00:00.000000000Z");
+    NX_CHECK(parsed.records.size() == 1U);
+    if (parsed.records.size() == 1U) {
+        NX_CHECK(parsed.records[0].kind == metrics::MetricKind::Counter);
+        NX_CHECK(parsed.records[0].scalar.counter == 5U);
+        NX_CHECK(metrics::detail::view_name(parsed.records[0].identity.metric_name) == "hits");
+    }
+
+    constexpr std::string_view current =
+        R"({"timestamp":"2026-12-31T00:00:00.000000000Z","mono_ns":123,"boot":"0123456789abcdef","records":[{"meter":"legacy","version":"1.0","metric":"hits","kind":"Counter","concurrency":"SingleThreaded","access":"Readable","reset":"Cumulative","value":6}]})";
+    MetricLineReaderResult current_parsed{};
+    NX_CHECK(read_metric_jsonl_line(current, current_parsed));
+    NX_CHECK(current_parsed.records.size() == 1U);
+    if (current_parsed.records.size() == 1U) {
+        NX_CHECK(current_parsed.records[0].scalar.counter == 6U);
+    }
 }
 
 } // namespace
@@ -738,4 +1163,12 @@ void suite_sinks_null_console() {
 void suite_sinks_json() {
     run_suite("sinks_json", test_sinks_json);
     run_suite("sinks_time_base_source", test_sinks_time_base_source);
+    run_suite("sinks_allocation_free", test_sinks_callbacks_allocation_free);
+    run_suite("sinks_null_provider_noop", test_sinks_null_provider_harvest_noop);
+    run_suite("sinks_json_app_config", test_sinks_json_app_config_contract);
+    run_suite("sinks_json_append_order", test_sinks_json_append_order);
+    run_suite("sinks_json_failure_contract", test_sinks_json_failure_contract);
+    run_suite("sinks_json_flush_contract", test_sinks_json_flush_contract);
+    run_suite("sinks_json_scratch_overflow", test_sinks_json_scratch_overflow_counts);
+    run_suite("metric_jsonl_legacy", test_metric_jsonl_legacy_line_reader);
 }

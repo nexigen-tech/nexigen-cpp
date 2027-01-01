@@ -16,6 +16,7 @@ void test_export_selection_roundtrip() {
     const nlohmann::json j = selection;
     nexigen::recorder::ExportSelection decoded{};
     nexigen::recorder::from_json(j, decoded);
+    // @scenario recorder/export#Selection round-trips
     NX_CHECK(decoded.dataset == selection.dataset);
     NX_CHECK(decoded.channels == selection.channels);
     NX_CHECK(decoded.start_event_ns == 100);

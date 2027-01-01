@@ -202,6 +202,37 @@ void test_logger_counters_snapshot_agreement() {
     NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
 }
 
+void test_logger_counters_throttled_summary() {
+    using Producer = nexigen::logging::detail::Producer<8, 127, 1, CountingMeter>;
+    static Producer producer{};
+    CountingMeter meter{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(nexigen::core::LogLevel::Info);
+    producer.set_spam_protection_config(
+        nexigen::test_support::spam_config(false, 1000U, 1U, nexigen::core::LogLevel::Fatal));
+    for (int i = 0; i < 4; ++i) {
+        producer.emit(nexigen::core::LogLevel::Info, "throttled summary {}", i);
+    }
+    char arena[4096]{};
+    detail::AsyncWorker<Producer, LinesSink<LogRecord<127>>> worker{};
+    NX_CHECK(
+        worker.start(producer, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+    NX_CHECK(worker.flush().has_value());
+    const LinesSink<LogRecord<127>> probe(arena, sizeof arena);
+    // @scenario logging/logger-concept#Throttled drops are auditable
+    NX_CHECK(producer.dropped().throttled == 3U);
+    NX_CHECK(meter.suppressed_rate.value.load(std::memory_order_relaxed) == 3U);
+    NX_CHECK(probe.find("throttled: 3"));
+    NX_CHECK(producer.pending_dropped().throttled == 0U);
+    NX_CHECK(producer.dropped().throttled == 3U);
+    worker.stop();
+}
+
 void test_logger_counters_creation_failure() {
     using Logger = ConsoleLogger<64, 128, 32, FailingMeter>;
     FailingMeter meter{};
@@ -224,5 +255,6 @@ void suite_logger_counters() {
     run_suite("logger_counters_throttled_three", test_logger_counters_throttled_three);
     run_suite("logger_counters_each_drop_cause", test_logger_counters_each_drop_cause);
     run_suite("logger_counters_snapshot_agreement", test_logger_counters_snapshot_agreement);
+    run_suite("logger_counters_throttled_summary", test_logger_counters_throttled_summary);
     run_suite("logger_counters_creation_failure", test_logger_counters_creation_failure);
 }

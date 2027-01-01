@@ -134,6 +134,7 @@ void test_ids_and_context_hex_json() {
         NX_CHECK(parsed_span == span);
 
         // Hostile JSON: numbers/objects/arrays/null/wrong text leave values.
+        // @scenario tracing/record-format#Non-string input leaves id unchanged
         const std::array<nlohmann::json, 5> bad{nlohmann::json(3), nlohmann::json{{"x", "y"}},
                                                 nlohmann::json{1}, nlohmann::json(nullptr),
                                                 nlohmann::json("nothex!!")};

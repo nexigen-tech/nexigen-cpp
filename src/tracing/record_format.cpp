@@ -459,7 +459,7 @@ void to_json(nlohmann::json& j, const SpanRecord& record) {
     };
 }
 
-void from_json_header(const nlohmann::json& j, SpanRecord& out) noexcept {
+void from_json_header(const nlohmann::json& j, SpanRecord& out, bool allow_monotonic) noexcept {
     const auto trace = j.find("trace_id");
     if (trace != j.end()) {
         nlohmann::from_json(*trace, out.trace_id);
@@ -483,11 +483,17 @@ void from_json_header(const nlohmann::json& j, SpanRecord& out) noexcept {
     static_cast<void>(core::json_field::read_unsigned(j, "flags", out.flags));
     static_cast<void>(core::json_field::read_unsigned(j, "attribute_count", out.attribute_count));
     static_cast<void>(core::json_field::read_unsigned(j, "thread_id", out.thread_id));
-    std::uint64_t number = 0U;
-    if (core::json_field::read_unsigned(j, "start_ns", number)) {
-        out.start = chrono::Timestamp{number};
+    if (!allow_monotonic) {
+        return;
     }
-    if (core::json_field::read_unsigned(j, "end_ns", number)) {
+    std::uint64_t number = 0U;
+    if (core::json_field::read_unsigned(j, "start_mono_ns", number) ||
+        core::json_field::read_unsigned(j, "start_ns", number)) {
+        out.start = chrono::Timestamp{number};
+        number = 0U;
+    }
+    if (core::json_field::read_unsigned(j, "end_mono_ns", number) ||
+        core::json_field::read_unsigned(j, "end_ns", number)) {
         out.end = chrono::Timestamp{number};
     }
 }
@@ -564,14 +570,55 @@ void from_json_attributes(const nlohmann::json& j, SpanRecord& out) noexcept {
     out.attribute_count = count;
 }
 
+void from_json_fields(const nlohmann::json& j, SpanRecord& out, bool allow_monotonic) noexcept {
+    from_json_header(j, out, allow_monotonic);
+    from_json_name(j, out);
+    from_json_location(j, out);
+    from_json_attributes(j, out);
+}
+
 void from_json(const nlohmann::json& j, SpanRecord& out) noexcept {
     if (!j.is_object()) {
         return; // scalar/array/null: the record is unchanged
     }
-    from_json_header(j, out);
-    from_json_name(j, out);
-    from_json_location(j, out);
-    from_json_attributes(j, out);
+    from_json_fields(j, out, true);
+}
+
+bool parse_trace_line(std::string_view line, SpanRecord& out, std::string* start_iso,
+                      std::string* end_iso, bool* legacy) noexcept {
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        return false;
+    }
+    const bool is_legacy = !parsed.contains("start_mono_ns") || !parsed.contains("end_mono_ns") ||
+                           !parsed.contains("boot");
+    SpanRecord staged = out;
+    if (is_legacy) {
+        staged.start = chrono::Timestamp{0U};
+        staged.end = chrono::Timestamp{0U};
+    }
+    from_json_fields(parsed, staged, !is_legacy);
+    const auto read_iso = [&parsed](const char* key, std::string* destination) {
+        if (destination == nullptr) {
+            return;
+        }
+        destination->clear();
+        const auto field = parsed.find(key);
+        if (field == parsed.end() || !field->is_string()) {
+            return;
+        }
+        const auto* const text = field->get_ptr<const nlohmann::json::string_t*>();
+        if (text != nullptr) {
+            *destination = *text;
+        }
+    };
+    read_iso("start", start_iso);
+    read_iso("end", end_iso);
+    out = staged;
+    if (legacy != nullptr) {
+        *legacy = is_legacy;
+    }
+    return true;
 }
 
 // --- TracerProviderConfig / DroppedStats (declared in tracer_provider.hpp;

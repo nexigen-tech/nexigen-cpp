@@ -24,6 +24,24 @@ struct ProbeSink {
 };
 static_assert(metrics::concepts::MetricSink<ProbeSink>);
 
+/// Recording probe that captures the delivered batch contents.
+struct CapturingSink {
+    int batches{0};
+    std::uint32_t record_count{0};
+    std::uint64_t counter{0};
+
+    [[nodiscard]] core::Status on_event(const metrics::MetricBatchSnapshot& batch) noexcept {
+        ++batches;
+        record_count = batch.record_count;
+        if (batch.records != nullptr && batch.record_count > 0U) {
+            counter = batch.records[0].scalar.counter;
+        }
+        return {};
+    }
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+};
+static_assert(metrics::concepts::MetricSink<CapturingSink>);
+
 } // namespace
 
 void test_composite_injection() {
@@ -83,6 +101,7 @@ void test_composite_injection() {
                   metrics::NullMetricSink{}};
 
     // Typed and indexed access name the same member.
+    // @scenario metrics/metric-sinks#Typed and indexed access
     NX_CHECK(&composite.get<0>() == &composite.get<metrics::ConsoleMetricSink>());
     NX_CHECK(&composite.get<1>() == &composite.get<metrics::JsonFileMetricSink>());
 
@@ -115,11 +134,13 @@ void test_composite_injection() {
     metrics::CompositeMetricSink<ProbeSink, ProbeSink> probes{ProbeSink{}, ProbeSink{}};
     probes.get<0>().batch_status = std::unexpected(ErrorCode::InvalidArgument);
     probes.get<1>().flush_status = std::unexpected(ErrorCode::SystemError);
+    // @scenario metrics/metric-sinks#One failing sink does not starve the rest
     const Status probe_batch = probes.on_event(batch);
     NX_CHECK(!probe_batch.has_value());
     NX_CHECK(probe_batch.error() == ErrorCode::InvalidArgument);
     NX_CHECK(probes.get<0>().batches == 1);
     NX_CHECK(probes.get<1>().batches == 1);
+    // @scenario metrics/metric-sinks#Composite flush aggregates
     const Status probe_flush = probes.flush();
     NX_CHECK(!probe_flush.has_value());
     NX_CHECK(probe_flush.error() == ErrorCode::SystemError);
@@ -135,8 +156,32 @@ void test_composite_injection() {
 // --- Records racing a ResetOnRead swap land exactly once (design D9): the
 // window sum over concurrent polls equals the recorded count exactly.
 
+void test_composite_three_member_fanout() {
+    metrics::MetricRecord record{};
+    std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "fanout");
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 7;
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+
+    metrics::CompositeMetricSink<CapturingSink, CapturingSink, CapturingSink> composite{
+        CapturingSink{}, CapturingSink{}, CapturingSink{}};
+    // @scenario metrics/metric-sinks#Every sink receives every batch
+    NX_CHECK(composite.on_event(batch).has_value());
+    NX_CHECK(composite.get<0>().batches == 1);
+    NX_CHECK(composite.get<1>().batches == 1);
+    NX_CHECK(composite.get<2>().batches == 1);
+    NX_CHECK(composite.get<0>().record_count == 1U && composite.get<1>().record_count == 1U &&
+             composite.get<2>().record_count == 1U);
+    NX_CHECK(composite.get<0>().counter == 7U && composite.get<1>().counter == 7U &&
+             composite.get<2>().counter == 7U);
+}
+
 } // namespace
 
 void suite_composite_injection() {
     run_suite("composite_injection", test_composite_injection);
+    run_suite("composite_three_member_fanout", test_composite_three_member_fanout);
 }

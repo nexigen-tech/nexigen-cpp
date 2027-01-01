@@ -406,6 +406,7 @@ void test_arxml_manifest() {
     arxml_json.erase("manifest_path");
     json_document.erase("manifest_path");
     // @scenario exec/app-suite#ARXML source is normalized
+    // @scenario exec/manifest-accessor#ARXML suite loads
     NX_CHECK(arxml_json == json_document);
 
     const std::string bad_path = root + "/bad.arxml";
@@ -413,6 +414,7 @@ void test_arxml_manifest() {
     bad << "<SUITE-MANIFEST><VERSION>1</VERSION></WRONG>";
     bad.close();
     exec::SuiteManifest rejected{};
+    // @scenario exec/manifest-accessor#Malformed document is rejected
     NX_CHECK(failed_with(exec::load_suite_manifest_auto(bad_path, rejected),
                          core::ErrorCode::InvalidArgument));
 
@@ -453,6 +455,7 @@ void test_machine_manifest() {
 
     exec::MachineManifest machine{};
     NX_CHECK(exec::load_machine_manifest_auto(path, machine).has_value());
+    // @scenario exec/manifest-accessor#ARXML machine loads
     NX_CHECK(machine.machines.size() == 1U);
     NX_CHECK(machine.machines.front().processes.front().function_group == "demo");
     NX_CHECK(machine.find_machine("Host") != nullptr);

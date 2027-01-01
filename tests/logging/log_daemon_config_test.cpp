@@ -14,6 +14,8 @@
 #include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 
+#include "../../tools/nexigen-logd/session_counters.hpp"
+
 namespace {
 
 using nexigen::logging::ConsoleLogDraft;
@@ -456,6 +458,26 @@ void test_iceoryx2_config_copy_move_and_compiled_helpers() {
     NX_CHECK(!bad_throttle.has_value());
 }
 
+void test_daemon_skipped_lines_keep_clean_status() {
+    nexigen::logd::SessionCounters clean{};
+    NX_CHECK(clean.storage_errors == 0U);
+    NX_CHECK(clean.skipped_lines == 0U);
+    NX_CHECK(clean.exit_status() == 0);
+
+    nexigen::logd::SessionCounters skipped{};
+    skipped.on_skipped_line();
+    skipped.on_skipped_line();
+    // @scenario logging/log-daemon#Skipped lines alone keep the clean status
+    NX_CHECK(skipped.skipped_lines == 2U);
+    NX_CHECK(skipped.storage_errors == 0U);
+    NX_CHECK(skipped.exit_status() == 0);
+
+    nexigen::logd::SessionCounters failed{};
+    failed.on_storage_failure();
+    NX_CHECK(failed.storage_errors == 1U);
+    NX_CHECK(failed.exit_status() != 0);
+}
+
 } // namespace
 
 void suite_log_daemon_config() {
@@ -465,4 +487,5 @@ void suite_log_daemon_config() {
     run_suite("log_daemon_config_validated", test_validated_configs_and_factories);
     run_suite("log_daemon_config_iceoryx2_move",
               test_iceoryx2_config_copy_move_and_compiled_helpers);
+    run_suite("log_daemon_skipped_status", test_daemon_skipped_lines_keep_clean_status);
 }

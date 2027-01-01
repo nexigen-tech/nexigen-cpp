@@ -296,6 +296,7 @@ void test_latency() {
     // @scenario core/runtime-boundary#Latency gates are unchanged
     NX_CHECK(medians.accepted <= kAcceptedGateNs);
     NX_CHECK(metered_ns <= kAcceptedGateNs);
+    // @scenario logging/log-level#Filtered-path latency is bounded
     NX_CHECK(medians.filtered <= 3.0);
     NX_CHECK(medians.filtered_p999 <= 2.0);
 #else

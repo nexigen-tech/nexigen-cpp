@@ -213,6 +213,7 @@ void test_drop_visibility() {
             }
         });
         t1.join();
+        // @scenario logging/logger-concept#Silent drop is still auditable
         NX_CHECK(prod.dropped().buffer_full == 2);
 
         char arena[4096]{};
@@ -234,6 +235,7 @@ void test_drop_visibility() {
         NX_CHECK(probe.find("buffer-full: 2"));
         NX_CHECK(probe.find("slot-exhausted: 0"));
         NX_CHECK(probe.find("throttled: 0"));
+        // @scenario logging/logger-concept#A summary does not shrink the public totals
         NX_CHECK(prod.pending_dropped().buffer_full == 0); // reported cells reset
         NX_CHECK(prod.dropped().buffer_full == 2);         // cumulative total stays
         // A summary-less second flush does not re-report the same counts.
@@ -967,12 +969,14 @@ void test_flush_timeout_then_success() {
     NX_CHECK(timed_out.error() == core::ErrorCode::SystemError);
     NX_CHECK(elapsed >= std::chrono::milliseconds(50)); // used the injected deadline
     NX_CHECK(elapsed < std::chrono::seconds(2));        // and nothing longer
+    // @scenario logging/logger-concept#Timeout is readable
     NX_CHECK(worker.flush_diagnostic() == "flush timed out");
 
     // Release the sink: the barrier publishes and the next request is accepted
     // and completes, clearing the diagnostic.
     gate.store(true, std::memory_order_release);
     NX_CHECK(worker.flush().has_value());
+    // @scenario logging/logger-concept#Successful flush clears the diagnostic
     NX_CHECK(worker.flush_diagnostic().empty());
     worker.stop();
     std::printf("flush_timeout_then_success: %lld us deadline, cleared by the next flush\n",
@@ -1186,6 +1190,7 @@ void test_sink_failure_diagnostic() {
     // @scenario logging/multi-producer#Sink failure is named
     NX_CHECK(!failed.has_value());
     NX_CHECK(failed.error() == core::ErrorCode::Conflict);
+    // @scenario logging/logger-concept#Sink failure names its code
     NX_CHECK(worker.flush_diagnostic() == core::to_string(core::ErrorCode::Conflict));
     NX_CHECK(worker.flush_diagnostic().find("Conflict") != std::string_view::npos);
     fail_flush.store(false, std::memory_order_relaxed);

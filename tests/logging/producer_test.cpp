@@ -51,6 +51,7 @@ void test_producer_filter_and_fields() {
     // Below threshold: silent return + zero ring traffic (short-circuit).
     prod.set_level(LogLevel::Warning);
     prod.emit(LogLevel::Info, "filtered {}", 1);
+    // @scenario logging/log-level#Level raised mid-run filters more
     NX_CHECK(prod.ring_size() == 0);
 
     // Off silences everything, even Fatal.
@@ -76,6 +77,7 @@ void test_producer_filter_and_fields() {
     NX_CHECK(out.thread_id != 0U);
     NX_CHECK(out.thread_id == detail::cached_thread_id());
     NX_CHECK(out.stamp.nanoseconds() > 0U);
+    // @scenario logging/format-api#Location is the caller's statement
     NX_CHECK(std::string_view(out.file_name) == std::string_view(__FILE__));
     NX_CHECK(std::string_view(out.function_name).find("test_producer") != std::string_view::npos);
     NX_CHECK(out.line == static_cast<std::uint32_t>(probe_line));
@@ -85,6 +87,7 @@ void test_producer_filter_and_fields() {
     prod.set_level(LogLevel::Debug);
     prod.emit(LogLevel::Debug, "Прямой вызов метода debug. Давление: {:.4f}", 0.0025);
     prod.set_level(LogLevel::Info);
+    // @scenario logging/log-level#Level lowered mid-run admits more
     NX_CHECK(prod.pop(out).has_value());
     const std::size_t ru_len = out.render_into(msg, sizeof msg);
     NX_CHECK(std::string_view(msg, ru_len) == "Прямой вызов метода debug. Давление: 0.0025");
@@ -116,7 +119,10 @@ void test_producer_capacity_and_fifo() {
     NX_CHECK(prod.ring_size() == 8);
     prod.set_level(LogLevel::Fatal);
     prod.emit(LogLevel::Error, "while-full"); // filtered path
-    NX_CHECK(prod.ring_size() == 8);          // untouched by the filtered call
+    // @scenario logging/log-level#Filtered call performs no logging work
+    NX_CHECK(prod.ring_size() == 8); // untouched by the filtered call
+    // @scenario logging/log-level#Filtered call reports success
+    NX_CHECK(prod.dropped().buffer_full == 1); // filtering is not a drop
     prod.set_level(LogLevel::Info);
 
     // Drain preserves FIFO order (v0..v7 as written).
@@ -1228,6 +1234,7 @@ void test_producer_pack_and_stamps() {
 
     const std::size_t arena_before = g_alloc_used;
     const std::size_t heap_before = heap_in_use();
+    // @scenario logging/format-api#Hot path sees only storage
     // @scenario logging/log-record#Producer packs without rendering
     prod.emit(LogLevel::Info, "value {} {}", 3.5, LogLevel::Info);
     const bool untouched = g_alloc_used == arena_before && heap_in_use() == heap_before;

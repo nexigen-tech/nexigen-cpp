@@ -107,6 +107,50 @@ def main() -> int:
             for path in installed_root.rglob("*.hpp")
         }
 
+        # @scenario exec/subareas#Sub-area targets are exported and installed
+        exec_targets = {
+            "nexigen_exec_manifest",
+            "nexigen_exec_state_control",
+            "nexigen_exec_supervision",
+        }
+        exec_ownership_targets = exec_targets | {
+            "nexigen_state_client",
+            "nexigen_exec_control",
+        }
+        exec_ownership_errors = []
+        for record in records:
+            if record.get("module") != "exec" or not record.get("public"):
+                continue
+            if (record.get("target") not in exec_ownership_targets or
+                    record.get("file_set") != "HEADERS"):
+                exec_ownership_errors.append(
+                    f"{record.get('header', '<unknown>')}: "
+                    f"target={record.get('target')} file_set={record.get('file_set')}")
+        if exec_ownership_errors:
+            print("install-surface: exec public headers outside exec target file sets: "
+                  + ", ".join(exec_ownership_errors[:5]))
+            return 1
+        for mode in ("com", "nocom"):
+            fixture = source_dir / "tests" / "quality" / "fixtures" / (
+                f"configure-baseline-{mode}.tsv")
+            rows = fixture.read_text(encoding="utf-8").splitlines()
+            links = [line.split("\t")[3] for line in rows
+                     if line.startswith("nexigen_exec\tINTERFACE_LIBRARY\t"
+                                        "INTERFACE_LINK_LIBRARIES\t")]
+            targets = {line.split("\t", 1)[0] for line in rows
+                       if line and not line.startswith("#")}
+            if (len(links) != 1 or set(links[0].split(",")) != exec_targets or
+                    not exec_targets.issubset(targets)):
+                print(f"install-surface: nexigen_exec umbrella links invalid in {mode} fixture")
+                return 1
+        for record in records:
+            if record.get("module") != "exec" or not record.get("public"):
+                continue
+            installed_exec = record["header"][len("include/"):]
+            if installed_exec not in installed:
+                print(f"install-surface: exec header not installed: {installed_exec}")
+                return 1
+
         missing = sorted(public - installed)
         missing_support = sorted(definitions_support - installed)
         if missing_support:

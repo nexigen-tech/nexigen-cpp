@@ -367,7 +367,7 @@ struct StartLayout {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         resolved.instance_dir =
-            resolved.run_dir + "/" + std::string(app_name) + "/" + resolved.instance_id;
+            app::derive_instance_dir(resolved.run_dir, app_name, resolved.instance_id);
     }
     while (resolved.instance_dir.size() > 1 && resolved.instance_dir.back() == '/') {
         resolved.instance_dir.pop_back();

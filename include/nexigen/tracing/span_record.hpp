@@ -620,6 +620,29 @@ void to_json(nlohmann::json& j, const SpanRecord& record);
 ///       delegates to substructure helpers".
 void from_json(const nlohmann::json& j, SpanRecord& out) noexcept;
 
+/// @brief Parse one JSONL trace line and classify its timestamp schema.
+///
+/// A line is canonical only when it carries all of `start_mono_ns`,
+/// `end_mono_ns` and `boot`; otherwise it is legacy. Canonical lines populate
+/// `out.start`/`out.end` from the monotonic fields. Legacy lines ignore numeric
+/// timing fields, leave `out.start`/`out.end` at zero, and expose the ISO-8601
+/// `start`/`end` strings through the optional output pointers so consumers use
+/// those timestamps alone.
+///
+/// @param line One JSONL trace line (without the trailing newline).
+/// @param out Destination record; unchanged when the line is malformed.
+/// @param start_iso Optional destination for the ISO-8601 `start` string.
+/// @param end_iso Optional destination for the ISO-8601 `end` string.
+/// @param legacy Optional classification output (`true` for legacy lines).
+/// @return `true` when `line` parsed as a JSON object; `false` otherwise.
+/// @note Spec `tracing/trace-sinks`, requirement "JsonFileTraceSink JSONL
+///       output" (legacy lines remain readable). Cold path only; never throws
+///       under `JSON_NOEXCEPTION=1`.
+[[nodiscard]] bool parse_trace_line(std::string_view line, SpanRecord& out,
+                                    std::string* start_iso = nullptr,
+                                    std::string* end_iso = nullptr,
+                                    bool* legacy = nullptr) noexcept;
+
 } // namespace nexigen::tracing
 
 /// The tag enum formats as its canonical name (mandate 11).

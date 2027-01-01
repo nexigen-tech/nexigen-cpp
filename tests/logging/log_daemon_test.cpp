@@ -21,6 +21,7 @@ void test_config_thread_fields() {
     NX_CHECK(!json.contains("bg_cpu_affinity"));
     logging::LogDaemonDraft parsed{};
     logging::from_json(json, parsed);
+    // @scenario logging/log-daemon#Main spec round-trips through JSON
     NX_CHECK(parsed.main_thread == config.main_thread);
     NX_CHECK(parsed.to_string().find("main_thread") != std::string::npos);
 
@@ -184,6 +185,13 @@ int main(int argc, char* argv[]) {
     run_suite("e2e", test_e2e);
     g_daemon_bin = argc > 1 ? argv[1] : nullptr;
     run_suite("real_daemon_e2e", test_real_daemon_e2e);
+    run_suite("real_daemon_idle_cpu", test_real_daemon_idle_zero_cpu);
+    run_suite("real_daemon_notification", test_real_daemon_notification_activation);
+    run_suite("real_daemon_late_sub", test_real_daemon_late_subscriber_depth);
+    run_suite("real_daemon_canonical", test_real_daemon_canonical_json_and_directory);
+    run_suite("real_daemon_legacy_affinity", test_real_daemon_legacy_affinity_pin);
+    run_suite("real_daemon_main_spec", test_real_daemon_explicit_main_thread_spec);
+    run_suite("real_daemon_required_spec", test_real_daemon_required_spec_failure);
     run_suite("real_daemon_main_thread", test_real_daemon_main_thread_publisher);
     run_suite("real_daemon_bad_version", test_real_daemon_rejects_unknown_version);
     run_suite("real_daemon_old_shape", test_real_daemon_incompatible_shape);

@@ -35,6 +35,7 @@ void test_enums_and_serialization() {
     NX_CHECK(exec::to_string(std::bit_cast<exec::ProcessType>(
                  static_cast<std::underlying_type_t<exec::ProcessType>>(0x7f))) == "unknown");
 
+    // @scenario exec/process-types#Process state vocabulary round-trips
     for (const auto value :
          {exec::ProcessState::Idle, exec::ProcessState::Starting, exec::ProcessState::Running,
           exec::ProcessState::Terminating, exec::ProcessState::Terminated}) {
@@ -396,6 +397,7 @@ void test_manifest_validation() {
         failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Duplicate identifier is rejected
+    // @scenario core/app-id#Duplicate identifiers in one manifest are rejected
     bad = manifest;
     bad.apps.front().app_id = "CN_LOOP_1";
     bad.apps.back().app_id = "CN_LOOP_1";
@@ -435,6 +437,7 @@ void test_manifest_validation() {
     other.apps.push_back(other_app);
     exec::SuiteManifest first = manifest;
     first.apps.front().app_id = "CN_LOOP_1";
+    // @scenario core/app-id#Different suites may reuse an identifier
     NX_CHECK(validate_suite_manifest_with_recorder(first).has_value());
     NX_CHECK(validate_suite_manifest_with_recorder(other).has_value());
 

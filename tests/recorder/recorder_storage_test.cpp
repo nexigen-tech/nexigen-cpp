@@ -1,6 +1,9 @@
 // nexigen::recorder — split test translation unit.
 #include "recorder_test_support.hpp"
 
+#include <nexigen/wire/can/can_message_batch.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
+
 void test_wire_layout() {
     static_assert(sizeof(nexigen::recorder::RecordHeader) == 48U);
     static_assert(sizeof(nexigen::recorder::IndexEntry) == 64U);
@@ -98,6 +101,7 @@ void verify_manifest_surfaces(const std::string& root,
 
 void verify_capture_times(const std::vector<nexigen::recorder::VideoFrameRef>& references) {
     // @scenario recorder/raw-storage#Capture time survives storage
+    // @scenario recorder/video-storage#Capture time is not replaced
     for (std::size_t i = 0; i < references.size(); ++i) {
         NX_CHECK(references[i].capture_mono_ns == 1'000'000 + i * 20'000'000);
     }
@@ -289,10 +293,13 @@ void test_write_read_roundtrip() {
                  .has_value());
     NX_CHECK(ranged == 2);
     if (!references.empty()) {
+        // @scenario recorder/video-storage#Reference carries the stream name
         NX_CHECK(references[0].stream_name_view() == "up_right_front_cam");
+        // @scenario recorder/video-storage#Every frame offset is aligned
         NX_CHECK(references[0].vid_offset % nexigen::recorder::kVideoAlignment == 0U);
         NX_CHECK(references[0].vid_crc32c != 0U);
         const auto bytes = reader->read_video(references[0]);
+        // @scenario recorder/video-storage#Reference locates the frame
         NX_CHECK(bytes.has_value());
         if (bytes.has_value()) {
             NX_CHECK(bytes->size() == frame.size());
@@ -438,6 +445,7 @@ void test_verify_footer_diagnostics() {
     }
     const nexigen::recorder::SegmentInfo segment = shared->manifest().segments.back();
     // @scenario recorder/raw-storage#Clean footer validates
+    // @scenario recorder/video-storage#Footer remains covered
     NX_CHECK(segment.closed);
     {
         std::uint64_t verified_records = 0;
@@ -559,4 +567,174 @@ void test_verify_footer_diagnostics() {
     }
 
     std::filesystem::remove_all(root, error);
+}
+
+namespace {
+
+struct CodegenSampleBefore {
+    std::uint64_t first;
+    std::uint32_t second;
+};
+
+struct CodegenSampleAfter {
+    std::uint32_t second;
+    std::uint64_t first;
+};
+
+} // namespace
+
+std::string verify_codegen_descriptor_contracts() {
+    using nexigen::wire::can::CanMessageBatch;
+    using nexigen::wire::schema::FieldDescriptor;
+    using nexigen::wire::schema::fields_to_json;
+
+    constexpr std::array<FieldDescriptor, 5> batch_fields{{
+        NEXIGEN_SCHEMA_FIELD(CanMessageBatch, first_sequence, "first_sequence", "u64"),
+        NEXIGEN_SCHEMA_FIELD(CanMessageBatch, channel_id, "channel_id", "u16"),
+        NEXIGEN_SCHEMA_FIELD(CanMessageBatch, count, "count", "u16"),
+        NEXIGEN_SCHEMA_FIELD(CanMessageBatch, reserved, "reserved", "u32"),
+        NEXIGEN_SCHEMA_BLOB(CanMessageBatch, messages, "messages", "u8[11200]"),
+    }};
+    // @scenario recorder/schema-codegen#a generated descriptor matches the struct layout
+    NX_CHECK(batch_fields[0].offset == offsetof(CanMessageBatch, first_sequence));
+    NX_CHECK(batch_fields[0].element_size == 8U && batch_fields[0].count == 1U &&
+             batch_fields[0].stride == 8U);
+    NX_CHECK(batch_fields[1].offset == offsetof(CanMessageBatch, channel_id));
+    NX_CHECK(batch_fields[1].element_size == 2U && batch_fields[1].count == 1U &&
+             batch_fields[1].stride == 2U);
+    NX_CHECK(batch_fields[2].offset == offsetof(CanMessageBatch, count));
+    NX_CHECK(batch_fields[2].element_size == 2U && batch_fields[2].count == 1U &&
+             batch_fields[2].stride == 2U);
+    NX_CHECK(batch_fields[3].offset == offsetof(CanMessageBatch, reserved));
+    NX_CHECK(batch_fields[3].element_size == 4U && batch_fields[3].count == 1U &&
+             batch_fields[3].stride == 4U);
+    NX_CHECK(batch_fields[4].offset == offsetof(CanMessageBatch, messages));
+    NX_CHECK(batch_fields[4].element_size == 1U &&
+             batch_fields[4].count == sizeof(CanMessageBatch::messages) &&
+             batch_fields[4].stride == 1U);
+    const std::string batch_json = fields_to_json(batch_fields);
+    const auto parsed_batch = nlohmann::json::parse(batch_json, nullptr, false);
+    NX_CHECK(parsed_batch.is_array() && parsed_batch.size() == 5U);
+    if (parsed_batch.is_array() && parsed_batch.size() == 5U) {
+        NX_CHECK(parsed_batch[0]["name"] == "first_sequence");
+        NX_CHECK(parsed_batch[0]["offset"].get<std::size_t>() ==
+                 offsetof(CanMessageBatch, first_sequence));
+        NX_CHECK(parsed_batch[4]["name"] == "messages");
+        NX_CHECK(parsed_batch[4]["count"].get<std::size_t>() == sizeof(CanMessageBatch::messages));
+    }
+
+    constexpr std::array<FieldDescriptor, 2> before_fields{{
+        NEXIGEN_SCHEMA_FIELD(CodegenSampleBefore, first, "first", "u64"),
+        NEXIGEN_SCHEMA_FIELD(CodegenSampleBefore, second, "second", "u32"),
+    }};
+    constexpr std::array<FieldDescriptor, 2> after_fields{{
+        NEXIGEN_SCHEMA_FIELD(CodegenSampleAfter, second, "second", "u32"),
+        NEXIGEN_SCHEMA_FIELD(CodegenSampleAfter, first, "first", "u64"),
+    }};
+    // @scenario recorder/schema-codegen#a struct change updates the descriptor
+    NX_CHECK(before_fields[0].offset == offsetof(CodegenSampleBefore, first));
+    NX_CHECK(before_fields[1].offset == offsetof(CodegenSampleBefore, second));
+    NX_CHECK(std::string_view(after_fields[0].name) == "second");
+    NX_CHECK(after_fields[0].offset == offsetof(CodegenSampleAfter, second));
+    NX_CHECK(after_fields[1].offset == offsetof(CodegenSampleAfter, first));
+    NX_CHECK(after_fields[1].offset != before_fields[0].offset);
+    NX_CHECK(fields_to_json(before_fields) != fields_to_json(after_fields));
+    return batch_json;
+}
+
+void verify_codegen_recorder_roundtrip(const std::string& batch_json) {
+    using nexigen::wire::can::CanMessageBatch;
+    const std::string root = temp_root() + "-codegen";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.max_record_bytes = 16384;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        std::filesystem::remove_all(root, error);
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "nexigen.hw.can.CanMessageBatch";
+    schema.encoding = "nexigen.pod.v1";
+    const std::string descriptor_text = R"({"type":"object","fields":)" + batch_json + "}";
+    schema.data = json_bytes(descriptor_text);
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "can/batch", 1, nexigen::recorder::DatasetKind::Telemetry, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (channel.has_value()) {
+        CanMessageBatch payload{};
+        payload.first_sequence = 42U;
+        payload.channel_id = 7U;
+        payload.count = 2U;
+        payload.reserved = 9U;
+        payload.messages[0].data[0] = 0xABU;
+        const auto payload_bytes = std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(&payload), sizeof(payload));
+        NX_CHECK(writer
+                     ->append(nexigen::recorder::RecordType::ComPayload, *channel, payload_bytes,
+                              10U, 0U, 1U)
+                     .has_value());
+    }
+    NX_CHECK(writer->close().has_value());
+    auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
+    NX_CHECK(reader.has_value());
+    if (reader.has_value()) {
+        const auto datasets = reader->datasets();
+        NX_CHECK(datasets.has_value() && datasets->size() == 1U);
+        if (datasets.has_value() && !datasets->empty()) {
+            const auto& dataset = datasets->front();
+            NX_CHECK(dataset.fields.size() == 5U);
+            NX_CHECK(!reader->manifest().schemas.empty());
+            CanMessageBatch payload{};
+            payload.first_sequence = 42U;
+            payload.channel_id = 7U;
+            payload.count = 2U;
+            payload.reserved = 9U;
+            payload.messages[0].data[0] = 0xABU;
+            const auto payload_bytes = std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(&payload), sizeof(payload));
+            const auto schema_data =
+                reader->manifest().schemas.empty()
+                    ? std::span<const std::uint8_t>{}
+                    : std::span<const std::uint8_t>(reader->manifest().schemas.front().data);
+            const auto decoded = nexigen::recorder::decode_payload(
+                dataset.schema_encoding, schema_data, dataset.fields, payload_bytes);
+            // clang-format off
+            // @scenario recorder/schema-codegen#generated descriptors round-trip through the recorder
+            // clang-format on
+            NX_CHECK(decoded.has_value());
+            if (decoded.has_value()) {
+                const auto document = nlohmann::json::parse(decoded->text, nullptr, false);
+                NX_CHECK(!document.is_discarded());
+                NX_CHECK(document["first_sequence"] == 42U);
+                NX_CHECK(document["channel_id"] == 7U);
+                NX_CHECK(document["count"] == 2U);
+                NX_CHECK(document["reserved"] == 9U);
+                NX_CHECK(document["messages"].is_array() &&
+                         document["messages"].size() == sizeof(CanMessageBatch::messages));
+                if (document["messages"].is_array() &&
+                    document["messages"].size() == sizeof(CanMessageBatch::messages)) {
+                    NX_CHECK(document["messages"][offsetof(nexigen::wire::can::CanMessage, data)] ==
+                             0xAB);
+                }
+            }
+        }
+    }
+    std::filesystem::remove_all(root, error);
+}
+
+void test_schema_codegen_contracts() {
+    const std::string batch_json = verify_codegen_descriptor_contracts();
+    verify_codegen_recorder_roundtrip(batch_json);
 }

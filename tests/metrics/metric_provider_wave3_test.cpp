@@ -232,6 +232,7 @@ void test_provider_snapshot_consistency_contract() {
     NX_CHECK(a->reset == Cumulative);
     NX_CHECK(a->scalar_value().counter == 5U);
     NX_CHECK(metrics::detail::view_name(b->identity.metric_name) == "b");
+    // @scenario metrics/metric-concepts#Write-only recording still succeeds
     NX_CHECK(b->kind == metrics::MetricKind::Gauge);
     NX_CHECK(b->concurrency == MT);
     NX_CHECK(b->access == metrics::AccessPolicy::WriteOnly);

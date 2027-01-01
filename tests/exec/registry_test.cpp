@@ -331,6 +331,7 @@ void test_machine_manifest_model() {
     exec::Machine zero;
     const exec::HostCapacity host = exec::HostCapacity::query();
     // @scenario exec/admission-control#Host capacity is the default
+    // @scenario exec/machine-manifest#Zero capacity means the host default
     NX_CHECK(zero.capacity().cpu_count == host.cpu_count);
     NX_CHECK(zero.capacity().memory_bytes == host.memory_bytes);
 }
@@ -355,6 +356,7 @@ void test_machine_manifest_validation() {
 
     exec::MachineManifest repeated;
     repeated.machines = {valid_machine(), valid_machine()};
+    // @scenario exec/machine-manifest#Duplicate machine is rejected
     NX_CHECK(!repeated.validate().has_value());
 
     exec::Machine group_unnamed = valid_machine();
@@ -388,6 +390,7 @@ void test_machine_manifest_validation() {
 
     exec::Machine process_unknown_group = valid_machine();
     process_unknown_group.processes.front().function_group = "missing";
+    // @scenario exec/machine-manifest#Unresolved process is rejected
     NX_CHECK(!validates(process_unknown_group));
 
     // Reference resolution rejects every malformed shape.
@@ -412,6 +415,7 @@ void test_machine_manifest_validation() {
     exec::AppSpec app = app_spec("app1", "demo", "/bin/app1");
     execution.apps.push_back(app);
 
+    // @scenario exec/machine-manifest#Matching manifests pass
     NX_CHECK(exec::validate_execution_against_machine(execution, valid, "Host").has_value());
     NX_CHECK(exec::validate_execution_against_machine(execution, valid, "").has_value());
     NX_CHECK(!exec::validate_execution_against_machine(execution, valid, "Other").has_value());
@@ -423,10 +427,12 @@ void test_machine_manifest_validation() {
 
     exec::SuiteManifest unknown_process = execution;
     unknown_process.apps.front().app = "missing";
+    // @scenario exec/machine-manifest#Missing process fails
     NX_CHECK(!exec::validate_execution_against_machine(unknown_process, valid).has_value());
 
     exec::SuiteManifest wrong_command = execution;
     wrong_command.apps.front().command = "/bin/other";
+    // @scenario exec/machine-manifest#Command mismatch fails
     NX_CHECK(!exec::validate_execution_against_machine(wrong_command, valid).has_value());
 
     exec::SuiteManifest mismatch = execution;
@@ -468,6 +474,7 @@ void test_machine_manifest_json() {
     exec::from_json(
         nlohmann::json{{"name", 7}, {"cpu_count", "x"}, {"function_groups", 3}, {"processes", 4}},
         machine);
+    // @scenario exec/machine-manifest#Hostile JSON leaves the machine unchanged
     NX_CHECK(machine.name.empty());
     NX_CHECK(machine.function_groups.empty());
     NX_CHECK(machine.processes.empty());
@@ -966,6 +973,81 @@ void test_root_state_response_roundtrip() {
     }
 }
 
+void test_machine_reference_resolution() {
+    exec::Machine by_id = valid_machine();
+    by_id.processes.front().function_group.clear();
+    exec::MachineManifest id_manifest;
+    id_manifest.machines = {by_id};
+    // @scenario exec/machine-manifest#Reference resolves by id
+    NX_CHECK(id_manifest.resolve_references().has_value());
+    NX_CHECK(id_manifest.machines.front().processes.front().function_group == "demo");
+
+    exec::Machine by_name = valid_machine();
+    by_name.processes.front().function_group_ref = "/Host/FunctionGroups/demo";
+    by_name.processes.front().function_group.clear();
+    exec::MachineManifest name_manifest;
+    name_manifest.machines = {by_name};
+    // @scenario exec/machine-manifest#Reference resolves by name
+    NX_CHECK(name_manifest.resolve_references().has_value());
+    NX_CHECK(name_manifest.machines.front().processes.front().function_group == "demo");
+
+    exec::Machine missing = valid_machine();
+    missing.processes.front().function_group_ref = "/Host/FunctionGroups/Missing";
+    missing.processes.front().function_group.clear();
+    exec::MachineManifest missing_manifest;
+    missing_manifest.machines = {missing};
+    const core::Status missing_status = missing_manifest.resolve_references();
+    // @scenario exec/machine-manifest#Missing target is rejected
+    NX_CHECK(!missing_status.has_value());
+    NX_CHECK(missing_status.has_value() ||
+             missing_status.error() == core::ErrorCode::InvalidArgument);
+}
+
+void test_machine_manifest_roundtrip() {
+    const exec::Machine original = valid_machine();
+    nlohmann::json encoded;
+    exec::to_json(encoded, original);
+    exec::Machine parsed;
+    exec::from_json(encoded, parsed);
+    // @scenario exec/machine-manifest#Machine round-trips
+    NX_CHECK(parsed.name == "Host");
+    NX_CHECK(parsed.function_groups.size() == 1U);
+    if (!parsed.function_groups.empty()) {
+        NX_CHECK(parsed.function_groups.front().name == "demo");
+        NX_CHECK(parsed.function_groups.front().id == "FG_Demo");
+        NX_CHECK(parsed.function_groups.front().states == original.function_groups.front().states);
+    }
+    NX_CHECK(parsed.processes.size() == 1U);
+    if (!parsed.processes.empty()) {
+        const exec::MachineProcess& process = parsed.processes.front();
+        NX_CHECK(process.name == "app1");
+        NX_CHECK(process.executable == "/bin/app1");
+        NX_CHECK(process.function_group_ref == "/Host/FunctionGroups/FG_Demo");
+        NX_CHECK(process.function_group == "demo");
+        NX_CHECK(process.args == original.processes.front().args);
+        NX_CHECK(std::format("{}", process) == process.to_string());
+        NX_CHECK(process.to_string().find("/bin/app1") != std::string::npos);
+    }
+    const std::string text = parsed.to_string();
+    NX_CHECK(exec::to_string(parsed) == text);
+    NX_CHECK(std::format("{}", parsed) == text);
+    NX_CHECK(text.find("Host") != std::string::npos);
+    if (!parsed.function_groups.empty()) {
+        const exec::MachineFunctionGroup& group = parsed.function_groups.front();
+        NX_CHECK(std::format("{}", group) == group.to_string());
+        NX_CHECK(group.to_string().find("FG_Demo") != std::string::npos);
+    }
+
+    // @scenario exec/machine-manifest#Host capacity round-trips
+    NX_CHECK(encoded["cpu_count"] == 4U);
+    NX_CHECK(encoded["memory_mb"] == 2048U);
+    NX_CHECK(parsed.cpu_count == 4U);
+    NX_CHECK(parsed.memory_mb == 2048U);
+    NX_CHECK(text.find("cpu_count=4") != std::string::npos);
+    NX_CHECK(text.find("memory_mb=2048") != std::string::npos);
+    NX_CHECK(std::format("{}", parsed).find("cpu_count=4") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -989,6 +1071,8 @@ int main() {
     run_suite("cpu_stat", test_cpu_stat);
     run_suite("manifest_accessor", test_manifest_accessor_edges);
     run_suite("execution_metrics", test_execution_manager_metrics);
+    run_suite("machine_references", test_machine_reference_resolution);
+    run_suite("machine_roundtrip", test_machine_manifest_roundtrip);
 
     std::printf("nexigen_exec_registry_tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

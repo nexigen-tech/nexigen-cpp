@@ -141,7 +141,9 @@ void test_span_record() {
     // Diagnostics: member/free agreement, std::format equality, content.
     {
         const std::string member = record.to_string();
+        // @scenario tracing/span-enums#Member and free functions agree
         NX_CHECK(member == tracing::to_string(record));
+        // @scenario tracing/span-enums#Class instances format as their diagnostic string
         NX_CHECK(std::format("{}", record) == member);
         NX_CHECK(member.find("0123456789abcdef") != std::string::npos);
         NX_CHECK(member.find("fedcba9876543210") != std::string::npos);

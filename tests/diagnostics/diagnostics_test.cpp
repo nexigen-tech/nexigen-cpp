@@ -53,6 +53,7 @@ static_assert([]() {
 }());
 
 // --- Compile-time claims: Stopwatch / LapSnapshot layout (design D2/D6).
+// @scenario diagnostics/stopwatch#Layout stays within one cache line
 static_assert(sizeof(nexigen::diagnostics::Stopwatch) == 64);
 static_assert(alignof(nexigen::diagnostics::Stopwatch) == 64);
 static_assert(std::is_trivially_copyable_v<nexigen::diagnostics::Stopwatch>);
@@ -64,6 +65,7 @@ static_assert(nexigen::diagnostics::Stopwatch::no_lap_value == 0xFFFF'FFFF'FFFF'
 // both fail compilation, for both destination kinds.
 using OutRefGuard = nexigen::diagnostics::ScopedStopwatch<nexigen::diagnostics::detail::OutRefSink>;
 using SinkGuard = nexigen::diagnostics::ScopedStopwatch<ProbeSink>;
+// @scenario diagnostics/scoped-stopwatch#Guard is not transferable
 static_assert(!std::is_copy_constructible_v<OutRefGuard>);
 static_assert(!std::is_copy_assignable_v<OutRefGuard>);
 static_assert(!std::is_move_constructible_v<OutRefGuard>);
@@ -147,6 +149,7 @@ void run_suite(const char* suite_name, void (*body)()) {
 // JSON, formatter.
 void test_stopwatch_state() {
     // Every enumerator round-trips (spec "Every enumerator round-trips").
+    // @scenario diagnostics/stopwatch-state#Every enumerator round-trips
     for (const StopwatchState state :
          {StopwatchState::Idle, StopwatchState::Running, StopwatchState::Stopped}) {
         const std::string_view name = to_string(state);
@@ -157,6 +160,7 @@ void test_stopwatch_state() {
     }
 
     // Unknown input is rejected without mutation (spec scenario).
+    // @scenario diagnostics/stopwatch-state#Unknown input is rejected without mutation
     StopwatchState out = StopwatchState::Running;
     NX_CHECK(!from_string("running ", out));  // trailing space
     NX_CHECK(out == StopwatchState::Running); // out-parameter untouched
@@ -168,12 +172,14 @@ void test_stopwatch_state() {
     NX_CHECK(out == StopwatchState::Running);
 
     // Garbage-cast values stay well-defined (spec scenario): no UB, "Unknown".
+    // @scenario diagnostics/stopwatch-state#Garbage-cast values stay well-defined
     const auto garbage =
         std::bit_cast<StopwatchState>(static_cast<std::underlying_type_t<StopwatchState>>(99U));
     NX_CHECK(to_string(garbage) == "Unknown");
     NX_CHECK(!from_string("Unknown", out)); // "Unknown" round-trips nothing
 
     // JSON round-trip preserves the state (spec scenario).
+    // @scenario diagnostics/stopwatch-state#JSON round-trip preserves the state
     nlohmann::json j = StopwatchState::Idle;
     NX_CHECK(j.is_string() && j.get<std::string_view>() == "Idle");
     StopwatchState back = StopwatchState::Stopped;
@@ -181,6 +187,7 @@ void test_stopwatch_state() {
     NX_CHECK(back == StopwatchState::Idle);
 
     // Non-string and malformed JSON are silently rejected (spec scenario).
+    // @scenario diagnostics/stopwatch-state#Non-string and malformed JSON are silently rejected
     StopwatchState keep = StopwatchState::Running;
     from_json(nlohmann::json(7), keep);
     NX_CHECK(keep == StopwatchState::Running);
@@ -194,9 +201,11 @@ void test_stopwatch_state() {
     NX_CHECK(keep == StopwatchState::Running);
 
     // Direct formatting works without conversion (spec scenario).
+    // @scenario diagnostics/stopwatch-state#Direct formatting works without conversion
     NX_CHECK(std::format("{}|{}", StopwatchState::Running, StopwatchState::Idle) == "Running|Idle");
 
     // Fill and alignment apply (spec scenario).
+    // @scenario diagnostics/stopwatch-state#Fill and alignment apply
     NX_CHECK(std::format("{:>8}", StopwatchState::Idle) == "    Idle");
     NX_CHECK(std::format("{:^9}", StopwatchState::Running) == " Running ");
 
@@ -219,6 +228,7 @@ void test_stopwatch_state() {
 
 void test_stopwatch_lifecycle() {
     // Fresh stopwatch is idle with zero elapsed (spec scenario).
+    // @scenario diagnostics/stopwatch#Fresh stopwatch is idle with zero elapsed
     Stopwatch sw{};
     NX_CHECK(sw.state() == StopwatchState::Idle);
     NX_CHECK(!sw.is_running());
@@ -229,11 +239,13 @@ void test_stopwatch_lifecycle() {
     NX_CHECK(sw.elapsed_seconds() == 0.0);
 
     // Start running transitions from idle (spec scenario).
+    // @scenario diagnostics/stopwatch#Start running transitions from idle
     sw.start();
     NX_CHECK(sw.state() == StopwatchState::Running);
     NX_CHECK(sw.is_running());
 
     // Elapsed remains non-decreasing while running (spec scenario).
+    // @scenario diagnostics/stopwatch#Elapsed remains non-decreasing while running
     std::uint64_t prev = sw.elapsed_ns();
     bool monotone = true;
     for (int i = 0; i < 100; ++i) {
@@ -249,6 +261,7 @@ void test_stopwatch_lifecycle() {
 
     // Stop freezes while preserving the reading (spec scenario): repeated
     // queries return the same value, no sampling advances it.
+    // @scenario diagnostics/stopwatch#Stop freezes while preserving the reading
     sw.stop();
     NX_CHECK(sw.state() == StopwatchState::Stopped);
     NX_CHECK(!sw.is_running());
@@ -257,6 +270,7 @@ void test_stopwatch_lifecycle() {
     NX_CHECK(frozen == sw.elapsed_ns());
 
     // Resume accumulates across stop/start cycles (spec scenario).
+    // @scenario diagnostics/stopwatch#Resume accumulates across stop/start cycles
     sw.start();
     NX_CHECK(sw.is_running());
     static_cast<void>(spin_us(2));
@@ -265,12 +279,14 @@ void test_stopwatch_lifecycle() {
     NX_CHECK(after_resume > frozen); // interval two stacked on interval one
 
     // Restart from stopped clears and resumes (spec scenario).
+    // @scenario diagnostics/stopwatch#Restart from stopped clears and resumes
     const std::uint64_t reported = sw.restart();
     NX_CHECK(reported == after_resume);
     NX_CHECK(sw.state() == StopwatchState::Running);
     NX_CHECK(sw.elapsed_ns() < reported); // fresh interval from ~zero
 
     // Reset clears everything (spec scenario) — from Running this time.
+    // @scenario diagnostics/stopwatch#Reset clears all state
     sw.reset();
     NX_CHECK(sw.state() == StopwatchState::Idle);
     NX_CHECK(sw.elapsed_ns() == 0U);
@@ -297,12 +313,14 @@ void test_stopwatch_restart_zero_gap() {
     const std::uint64_t picked_again = sw.restart(); // closes ONLY fresh time
 
     // Reported total includes the closing interval (spec scenario).
+    // @scenario diagnostics/stopwatch#Reported total includes the closing interval
     NX_CHECK(picked >= before_restart);
     // Fresh-interval independence: the second restart reports essentially
     // only what grew after the first restart (sampling-tolerance bracket).
     NX_CHECK(picked_again > 0U && picked_again <= fresh_growth + 5'000U);
 
     // Sum continuity against a spanning stopwatch (spec scenario).
+    // @scenario diagnostics/stopwatch#Restart anchors the next interval at the same sample
     Stopwatch sw2{};
     Stopwatch spanning{};
     spanning.start();
@@ -327,6 +345,7 @@ void test_stopwatch_laps() {
     sw.start();
 
     // No-lap defaults are queryable (spec scenario).
+    // @scenario diagnostics/stopwatch#No-lap defaults are queryable
     NX_CHECK(sw.lap_count() == 0U);
     NX_CHECK(sw.last_lap_ns() == 0U);
     NX_CHECK(sw.max_lap_ns() == 0U);
@@ -336,6 +355,7 @@ void test_stopwatch_laps() {
     // The spin margin is deliberately wide (10 vs 50 us): under parallel
     // ctest / sanitizer-config load, a ~2 us margin (1 vs 3 us) is smaller
     // than the monotonic-clock read jitter and can invert `second > first`.
+    // @scenario diagnostics/stopwatch#First lap measures from the segment start
     static_cast<void>(spin_us(10));
     const std::uint64_t first = sw.lap();
     NX_CHECK(first > 0U);
@@ -348,6 +368,7 @@ void test_stopwatch_laps() {
     // Consecutive laps measure only their own segment; make the second
     // segment provably longer than the first even when a loaded scheduler
     // stretches the first spin loop.
+    // @scenario diagnostics/stopwatch#Consecutive laps measure only their own segment
     for (int i = 0; i < 1000 && sw.elapsed_ns() <= first * 2U; ++i) {
         static_cast<void>(spin_us(50));
     }
@@ -362,6 +383,7 @@ void test_stopwatch_laps() {
     NX_CHECK(sw.elapsed_ns() >= first + second);
 
     // Calling lap while stopped is a no-op (spec scenario).
+    // @scenario diagnostics/stopwatch#Calling lap while stopped is a no-op
     sw.stop();
     const std::uint64_t phantom = sw.lap();
     NX_CHECK(phantom == 0U);
@@ -372,6 +394,7 @@ void test_stopwatch_laps() {
 
 void test_lap_snapshot() {
     // Snapshot with no laps reports the empty state (spec scenario).
+    // @scenario diagnostics/stopwatch#Snapshot with no laps reports the empty state
     Stopwatch idle{};
     const LapSnapshot empty = idle.lap_snapshot();
     NX_CHECK(empty.lap_number == 0U);
@@ -380,6 +403,7 @@ void test_lap_snapshot() {
     NX_CHECK(empty.state == StopwatchState::Idle);
 
     // Snapshot reflects the latest lap (spec scenario).
+    // @scenario diagnostics/stopwatch#Snapshot reflects the latest lap
     Stopwatch sw{};
     sw.start();
     static_cast<void>(spin_us(1));
@@ -395,6 +419,7 @@ void test_lap_snapshot() {
     NX_CHECK(sw.lap_count() == 2U);            // snapshotting took no lap
 
     // Snapshotting does not mutate the stopwatch (spec scenario).
+    // @scenario diagnostics/stopwatch#Snapshotting does not mutate the stopwatch
     const LapSnapshot stopped_snap = [&] {
         sw.stop();
         return sw.lap_snapshot();
@@ -419,6 +444,7 @@ void test_stopwatch_elapsed_units() {
 
     // Unit conversions scale correctly against the nanosecond total
     // (spec scenario): mm — all from the one ns reading.
+    // @scenario diagnostics/stopwatch#Unit conversions scale correctly against the nanosecond total
     const double us = sw.elapsed_us();                    // ns/1000
     const std::uint64_t us_count = sw.elapsed_us_count(); // truncated
     const double ms = sw.elapsed_ms();
@@ -432,6 +458,7 @@ void test_stopwatch_elapsed_units() {
     NX_CHECK(secs * 1'000.0 >= ms - 0.001);
 
     // Queries are valid and non-mutating mid-run too (spec scenario).
+    // @scenario diagnostics/stopwatch#Queries are valid in running and stopped states
     sw.start();
     static_cast<void>(spin_us(1));
     const StopwatchState running_state = sw.state();
@@ -449,6 +476,7 @@ void test_stopwatch_elapsed_units() {
 void test_stopwatch_clock_sources() {
     // Default construction uses the raw monotonic clock (spec scenario):
     // serial intervals measured on the default source never decrease.
+    // @scenario diagnostics/stopwatch#Default construction uses the raw monotonic clock
     std::uint64_t prev_interval = 0U;
     for (int i = 0; i < 5; ++i) {
         Stopwatch sw{};
@@ -469,6 +497,7 @@ void test_stopwatch_clock_sources() {
     }
 
     // Explicit StampSource stamps drive the same semantics (spec scenario).
+    // @scenario diagnostics/stopwatch#Explicit StampSource stamps drive the same semantics
     nexigen::chrono::StampSource source{};
     NX_CHECK(source.calibrate().has_value());
     Stopwatch calibrated{&source};
@@ -480,6 +509,7 @@ void test_stopwatch_clock_sources() {
     NX_CHECK(interval > 0U); // positive and consistent on the TSC domain
 
     // Null source pointer falls back to the default clock (spec scenario).
+    // @scenario diagnostics/stopwatch#Null source pointer falls back to the default clock
     Stopwatch fallback{nullptr};
     NX_CHECK(fallback.source() == nullptr);
     fallback.start();
@@ -501,6 +531,7 @@ void test_stopwatch_diag_strings() {
 
     // Live content on a running stopwatch: type name, state name, total
     // elapsed and the lap counter (spec scenario).
+    // @scenario diagnostics/stopwatch#Rendering reports live state
     const std::string member = sw.to_string();
     NX_CHECK(member.find("Stopwatch(") != std::string::npos);
     NX_CHECK(member.find("state=Running") != std::string::npos);
@@ -509,6 +540,7 @@ void test_stopwatch_diag_strings() {
 
     // LapSnapshot rendering + member-free parity (a snapshot is a frozen
     // value: two renders of one snapshot are exactly equal).
+    // @scenario diagnostics/stopwatch-state#Rendering reports live state
     const LapSnapshot snap = sw.lap_snapshot();
     const std::string snap_member = snap.to_string();
     NX_CHECK(to_string(snap) == snap_member);
@@ -521,6 +553,9 @@ void test_stopwatch_diag_strings() {
     // equality is pinned after stop() freezes the reading (spec scenario:
     // "identical to the free-function rendering of the same object").
     sw.stop();
+    // clang-format off
+    // @scenario diagnostics/stopwatch-state#Each diagnostics type mirrors its member with a free function
+    // clang-format on
     const std::string frozen = sw.to_string();
     NX_CHECK(to_string(sw) == frozen);         // free == member
     NX_CHECK(std::format("{}", sw) == frozen); // formatter == member
@@ -537,6 +572,7 @@ void test_stopwatch_diag_strings() {
 void test_stopwatch_allocation_free_hot_path() {
     // Hot operations never allocate (spec scenario): the arena bump-counter
     // must not move across a full lifecycle loop.
+    // @scenario diagnostics/stopwatch#Hot operations never allocate
     const std::size_t arena_before = g_alloc_used;
     Stopwatch sw{};
     constexpr int loops = 1'000;
@@ -553,6 +589,7 @@ void test_stopwatch_allocation_free_hot_path() {
     NX_CHECK(g_alloc_used == arena_before); // zero heap across 1000 loops
 
     // std::string rendering is permitted to allocate (cold path only):
+    // @scenario diagnostics/stopwatch#Rendering is cold-path only
     static_cast<void>(sw.to_string());
     NX_CHECK(g_alloc_used > arena_before); // the cold string landed
 }
@@ -566,6 +603,7 @@ void test_guard_lifecycle() {
     // the guard's scope strictly contains the inner measurement on the same
     // clock, so the delivered count is at least the performed work — and
     // consistent across repeated scopes.
+    // @scenario diagnostics/scoped-stopwatch#Out-reference destination receives the elapsed value
     for (int round = 0; round < 3; ++round) {
         std::uint64_t out = 0;
         Stopwatch inner{};
@@ -582,6 +620,7 @@ void test_guard_lifecycle() {
     // Sink destination is invoked exactly once (spec scenario): never at
     // construction, never mid-scope (budget checks deliver nothing early),
     // exactly once at destruction with the scope's elapsed.
+    // @scenario diagnostics/scoped-stopwatch#Sink destination is invoked exactly once
     int calls = 0;
     std::uint64_t last = 0;
     {
@@ -602,6 +641,8 @@ void test_guard_lifecycle() {
     // default-clock fallback"): every call form resolves to its clear
     // overload — proven by the source/budget readbacks — and reports at
     // destruction.
+    // @scenario diagnostics/scoped-stopwatch#Source and budget combine with each destination
+    // @scenario diagnostics/scoped-stopwatch#Destination construction is unambiguous
     nexigen::chrono::StampSource src{};
     NX_CHECK(src.calibrate().has_value());
     std::uint64_t out = 0;
@@ -655,6 +696,7 @@ void test_guard_budget() {
     // Within budget reports false (spec scenario): a bounded query
     // immediately after construction against a threshold the elapsed cannot
     // have reached.
+    // @scenario diagnostics/scoped-stopwatch#Within budget reports false
     constexpr std::uint64_t sentinel = 0xDEAD'BEEF'CAFE'F00DULL;
     std::uint64_t out = sentinel;
     {
@@ -664,6 +706,7 @@ void test_guard_budget() {
         // Exceeded budget reports true during the scope (spec scenario) with
         // strictly-greater semantics — and the destination has received
         // nothing yet: destruction still holds the final report.
+        // @scenario diagnostics/scoped-stopwatch#Exceeded budget reports true during the scope
         static_cast<void>(spin_us(1));
         NX_CHECK(g.has_exceeded_budget(1ULL)); // work clearly exceeded 1 ns
         NX_CHECK(g.has_exceeded_budget(0ULL)); // strictly greater than zero
@@ -675,6 +718,7 @@ void test_guard_budget() {
     // Default budget participates when configured (spec scenario): the same
     // body of work — a guard with a tiny stored budget reports true through
     // the no-argument overload while an unconfigured guard reports false.
+    // @scenario diagnostics/scoped-stopwatch#Default budget participates when configured
     std::uint64_t configured_out = sentinel;
     std::uint64_t plain_out = sentinel;
     {
@@ -694,6 +738,7 @@ void test_guard_allocation_free_hot_path() {
     // Guard lifecycles allocate nothing (spec "Guard lifecycle allocates
     // nothing"): the arena bump-counter must not move across repeated
     // construct/check/destruct cycles with both destination kinds.
+    // @scenario diagnostics/scoped-stopwatch#Guard lifecycle allocates nothing
     nexigen::chrono::StampSource src{};
     NX_CHECK(src.calibrate().has_value());
     const std::size_t arena_before = g_alloc_used;
@@ -714,6 +759,7 @@ void test_guard_allocation_free_hot_path() {
 
     // Rendering is permitted to allocate (cold path only; spec "Guard format
     // stays cold-path" — the hot loop above never rendered).
+    // @scenario diagnostics/scoped-stopwatch#Guard format stays cold-path
     {
         ScopedStopwatch g{out};
         static_cast<void>(g.to_string());
@@ -728,6 +774,7 @@ void test_guard_strings() {
     // path), so parity is structural — identical shape and byte-identical
     // status/budget fields, matching the live-object pattern the tracing
     // tests use; byte-equality is pinned there on frozen values instead.
+    // @scenario diagnostics/scoped-stopwatch#Guard renders its live measurement
     std::uint64_t out = 0;
     ScopedStopwatch g{out, 42ULL};
     static_cast<void>(spin_us(1));
@@ -871,6 +918,7 @@ template <class F> [[nodiscard]] double median_ns_per_op(F&& body, int batches, 
                 default_start_stop, cal_start_stop, cal_restart, cal_lap, cal_elapsed);
 
     // Gates (design D10): generous headroom over the one-stamp costs.
+    // @scenario diagnostics/stopwatch#Release latency gates hold for control operations
     NX_CHECK(default_start_stop > 0.0); // genuine measurement, not optimized out
     NX_CHECK(cal_start_stop > 0.0);
     NX_CHECK(default_start_stop <= 100.0); // two vDSO reads ≈ 40-50 ns
@@ -909,6 +957,7 @@ template <class F> [[nodiscard]] double median_ns_per_op(F&& body, int batches, 
     std::printf("  guard construct+destruct median (ns/op): calibrated=%.2f\n", guard_cd);
 
     // Gates (design D10): two TSC stamps + fixed stores per lifecycle.
+    // @scenario diagnostics/scoped-stopwatch#Release latency gate holds for guard lifecycle
     NX_CHECK(guard_cd > 0.0);   // genuine measurement, not optimized out
     NX_CHECK(guard_cd <= 20.0); // construct + destruct budget
 #endif // sanitizer / strict split

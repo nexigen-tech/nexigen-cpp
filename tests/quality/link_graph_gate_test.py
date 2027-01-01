@@ -6,6 +6,9 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -371,6 +374,7 @@ class OwnershipTest(GateTest):
         self.add_target("nexigen_high_manifest", "high", "secondary")
         self.add_target("nexigen_high_supervision", "high", "secondary")
 
+    # @scenario exec/subareas#A downward sub-area include passes
     def test_same_module_downward_include_passes(self) -> None:
         self._high_subareas()
         self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
@@ -382,6 +386,7 @@ class OwnershipTest(GateTest):
                          target="nexigen_high_supervision")
         self.assert_passes()
 
+    # @scenario exec/subareas#An upward sub-area include fails
     def test_same_module_upward_include_fails(self) -> None:
         self._high_subareas()
         self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
@@ -420,6 +425,257 @@ class OwnershipTest(GateTest):
         self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n")
         self.write("src/high/a.cpp", "#include <nexigen/mid/b.hpp>\n")
         self.assert_passes()
+
+    @staticmethod
+    def _repo_links() -> dict[str, dict[str, set[str]]]:
+        cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        cmake_files.extend(sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        ownership_file = REPO_ROOT / "header-ownership.cmake"
+        if ownership_file.is_file():
+            cmake_files.append(ownership_file)
+        links: dict[str, dict[str, set[str]]] = {}
+        for path in cmake_files:
+            for target, dependencies in link_graph.parse_links(
+                    path.read_text(encoding="utf-8")).items():
+                merged = links.setdefault(target, {})
+                for dependency, visibilities in dependencies.items():
+                    merged.setdefault(dependency, set()).update(visibilities)
+        return links
+
+    @staticmethod
+    def _configure_rows(mode: str) -> list[str]:
+        fixture = REPO_ROOT / "tests" / "quality" / "fixtures" / (
+            f"configure-baseline-{mode}.tsv")
+        return fixture.read_text(encoding="utf-8").splitlines()
+
+    # @scenario exec/subareas#The same-module link graph is acyclic
+    def test_exec_subarea_graph_is_acyclic_and_configured(self) -> None:
+        links = self._repo_links()
+        subareas = {
+            "nexigen_exec_manifest",
+            "nexigen_exec_state_control",
+            "nexigen_exec_supervision",
+        }
+        self.assertEqual(subareas, set(links.get("nexigen_exec", {})))
+        self.assertIn("nexigen_exec_manifest", links["nexigen_exec_state_control"])
+        self.assertNotIn("nexigen_exec_supervision", links["nexigen_exec_state_control"])
+        self.assertIn("nexigen_exec_manifest", links["nexigen_exec_supervision"])
+        self.assertIn("nexigen_exec_state_control", links["nexigen_exec_supervision"])
+        graph = {
+            target: {dep for dep in links.get(target, {}) if dep in subareas}
+            for target in subareas
+        }
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(node: str) -> None:
+            if node in visited:
+                return
+            self.assertNotIn(node, visiting, f"cycle through {node}")
+            visiting.add(node)
+            for dependency in graph[node]:
+                visit(dependency)
+            visiting.remove(node)
+            visited.add(node)
+
+        for target in sorted(subareas):
+            visit(target)
+        for mode in ("com", "nocom"):
+            rows = self._configure_rows(mode)
+            umbrella = [line.split("\t") for line in rows
+                        if line.startswith("nexigen_exec\tINTERFACE_LIBRARY\t"
+                                            "INTERFACE_LINK_LIBRARIES\t")]
+            self.assertEqual(len(umbrella), 1, mode)
+            self.assertEqual(set(umbrella[0][3].split(",")), subareas, mode)
+            targets = {line.split("\t", 1)[0] for line in rows
+                       if line and not line.startswith("#")}
+            self.assertTrue(subareas.issubset(targets), mode)
+
+    # @scenario exec/subareas#The header carries declarations only
+    def test_execution_state_tracker_header_is_declarations_only(self) -> None:
+        header = (REPO_ROOT / "include" / "nexigen" / "exec" / "state" /
+                  "execution_state_tracker.hpp").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "src" / "exec" / "state" /
+                  "execution_state_tracker.cpp").read_text(encoding="utf-8")
+        self.assertIn("class ExecutionStateTracker", header)
+        self.assertNotIn("ExecutionStateTracker::", header)
+        self.assertIsNone(re.search(r"\)\s*(?:const\s*)?(?:noexcept\s*)?\{", header))
+        for method in ("register_process", "report_execution_state", "on_exit", "on_launch",
+                       "run_confirmed", "to_string"):
+            self.assertRegex(
+                header,
+                rf"\b{method}\([^;{{}}]*\)\s*(?:const\s*)?(?:noexcept\s*)?;",
+                method)
+        self.assertNotIn("nexigen/com/", header)
+        self.assertNotIn("NEXIGEN_ENABLE_COM", header)
+        self.assertIn("ExecutionStateTracker::register_process", source)
+        self.assertIn("ExecutionStateTracker::to_string", source)
+        nocom = (REPO_ROOT / "tests" / "quality" / "fixtures" /
+                 "configure-baseline-nocom.tsv").read_text(encoding="utf-8")
+        self.assertIn("${SOURCE}/src/exec/state/execution_state_tracker.cpp", nocom)
+
+    # @scenario exec/subareas#Every split unit belongs to its sub-area target
+    def test_split_units_belong_to_subarea_targets(self) -> None:
+        for mode in ("com", "nocom"):
+            rows = self._configure_rows(mode)
+
+            def sources(target: str) -> set[str]:
+                prefix = f"{target}\tSTATIC_LIBRARY\tSOURCES\t"
+                found = [line[len(prefix):] for line in rows if line.startswith(prefix)]
+                self.assertEqual(len(found), 1, f"{mode}:{target}")
+                return set(found[0].split(","))
+
+            manifest_sources = sources("nexigen_exec_manifest")
+            supervision_sources = sources("nexigen_exec_supervision")
+            state_sources = sources("nexigen_exec_state_control")
+            self.assertIn("${SOURCE}/src/exec/suite/suite_manifest_validation.cpp",
+                          manifest_sources, mode)
+            self.assertNotIn("${SOURCE}/src/exec/control/execution_manager_launch.cpp",
+                             manifest_sources, mode)
+            self.assertIn("${SOURCE}/src/exec/control/execution_manager_launch.cpp",
+                          supervision_sources, mode)
+            self.assertIn("${SOURCE}/src/exec/state/execution_state_tracker.cpp",
+                          state_sources, mode)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = link_graph.run(
+                REPO_ROOT,
+                REPO_ROOT / "CMakeLists.txt",
+                REPO_ROOT / "cmake" / "link-targets.tsv",
+                REPO_ROOT / "cmake" / "layering.tsv",
+                REPO_ROOT / "cmake" / "link-graph-baseline.tsv",
+                link_graph._dt.date(2026, 12, 28),
+            )
+        self.assertEqual(code, 0, output.getvalue())
+
+
+    @staticmethod
+    def _exec_targets() -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, bool, str]], list[str]]:
+        targets, errors = link_graph.parse_targets(
+            (REPO_ROOT / "cmake" / "link-targets.tsv").read_text(encoding="utf-8"))
+        cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        cmake_files.extend(sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        ownership_file = REPO_ROOT / "header-ownership.cmake"
+        if ownership_file.is_file():
+            cmake_files.append(ownership_file)
+        owner, ownership_errors = link_graph.collect_ownership(
+            REPO_ROOT, cmake_files, targets)
+        return targets, owner, errors + ownership_errors
+
+    # @scenario exec/subareas#The module graph, rank and public paths stay unchanged
+    def test_exec_module_graph_rank_and_public_paths(self) -> None:
+        ranks: dict[str, int] = {}
+        for raw in (REPO_ROOT / "cmake" / "layering.tsv").read_text(
+                encoding="utf-8").splitlines():
+            if not raw or raw.startswith("#"):
+                continue
+            cells = raw.split("\t")
+            ranks[cells[0]] = int(cells[1])
+        self.assertEqual(ranks["exec"], 6)
+        headers = sorted((REPO_ROOT / "include" / "nexigen" / "exec").rglob("*.hpp"))
+        public = [path for path in headers if "/detail/" not in path.as_posix()]
+        detail = [path for path in headers if "/detail/" in path.as_posix()]
+        self.assertEqual(len(headers), 61)
+        self.assertEqual((len(public), len(detail)), (41, 20))
+        for header in headers:
+            self.assertIn("namespace nexigen::exec",
+                          header.read_text(encoding="utf-8"), header.as_posix())
+        _targets, owner, errors = self._exec_targets()
+        self.assertEqual(errors, [])
+        subareas = {
+            "nexigen_exec_manifest",
+            "nexigen_exec_state_control",
+            "nexigen_exec_supervision",
+        }
+        exec_targets = subareas | {"nexigen_state_client", "nexigen_exec_control"}
+        exec_headers = sorted(path for path in owner
+                              if path.startswith("include/nexigen/exec/"))
+        self.assertEqual(len(exec_headers), 61)
+        for header in exec_headers:
+            self.assertIn(owner[header][0], exec_targets, header)
+        modules = set(ranks)
+        edges: set[tuple[str, str]] = set()
+        include = re.compile(r'^\s*#\s*include\s*[<"]nexigen/([a-z0-9_]+)/')
+        base = REPO_ROOT / "include" / "nexigen"
+        for path in base.rglob("*.hpp"):
+            module = path.relative_to(base).parts[0]
+            if module not in modules:
+                continue
+            for raw in path.read_text(encoding="utf-8").splitlines():
+                stripped = raw.lstrip()
+                if stripped.startswith(("//", "*", "/*")):
+                    continue
+                match = include.match(raw)
+                if match is not None and match.group(1) != module and match.group(1) in modules:
+                    edges.add((module, match.group(1)))
+        self.assertEqual(len(edges), 67)
+
+    # @scenario exec/subareas#The primary target is an INTERFACE umbrella in the facts
+    def test_exec_primary_target_is_interface_umbrella_in_facts(self) -> None:
+        architecture = (REPO_ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+        self.assertRegex(
+            architecture,
+            r"\| R6 \| `nexigen::exec` \| `nexigen_exec` \| INTERFACE \| 61 \|")
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_architecture_docs.py"),
+             "--root", str(REPO_ROOT)],
+            cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    # @scenario exec/subareas#The split units preserve behavior and complexity
+    def test_split_units_preserve_behavior_and_complexity(self) -> None:
+        for relative in ("src/exec/suite/suite_manifest_validation.cpp",
+                         "src/exec/control/execution_manager_launch.cpp"):
+            self.assertTrue((REPO_ROOT / relative).is_file(), relative)
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(encoding="utf-8")
+        for target in ("nexigen_exec_tests", "nexigen_state_client_tests",
+                       "nexigen_run_cli_tests", "nexigen_app_suite_tests"):
+            self.assertIn(f"add_test(NAME {target}", cmake, target)
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_complexity.py"),
+             "--threshold", "15", "include", "src", "tests", "tools", "benchmarks"],
+            cwd=REPO_ROOT, capture_output=True, text=True, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    # @scenario exec/subareas#The public surface is unchanged
+    def test_exec_public_surface_is_unchanged(self) -> None:
+        headers = sorted((REPO_ROOT / "include" / "nexigen" / "exec").rglob("*.hpp"))
+        public = [path.relative_to(REPO_ROOT).as_posix() for path in headers
+                  if "/detail/" not in path.as_posix()]
+        self.assertEqual(len(public), 41)
+        _targets, owner, errors = self._exec_targets()
+        self.assertEqual(errors, [])
+        subareas = {
+            "nexigen_exec_manifest",
+            "nexigen_exec_state_control",
+            "nexigen_exec_supervision",
+        }
+        exec_targets = subareas | {"nexigen_state_client", "nexigen_exec_control"}
+        for header in public:
+            self.assertIn(header, owner, header)
+            target, is_public, file_set = owner[header]
+            self.assertIn(target, exec_targets, header)
+            self.assertTrue(is_public, header)
+            self.assertEqual(file_set, "HEADERS", header)
+
+    # @scenario exec/subareas#Existing exec tests pass without relaxation
+    def test_existing_exec_tests_pass_without_relaxation(self) -> None:
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(encoding="utf-8")
+        for target in ("nexigen_exec_tests", "nexigen_state_client_tests",
+                       "nexigen_suite_control_tests", "nexigen_exec_telemetry_tests",
+                       "nexigen_run_cli_tests", "nexigen_app_suite_tests"):
+            self.assertIn(f"add_test(NAME {target}", cmake, target)
+        baseline = (REPO_ROOT / "cmake" / "link-graph-baseline.tsv").read_text(
+            encoding="utf-8")
+        rows = [line for line in baseline.splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertEqual(rows, [])
+        for relative in ("tests/exec/app_suite_state_test.cpp",
+                         "tests/exec/state_client_test.cpp",
+                         "tests/exec/registry_test.cpp"):
+            text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+            self.assertNotIn("GTEST_" "SKIP", text, relative)
+            self.assertNotIn("skip_" "return", text, relative)
 
 
 class RepositoryGateTest(unittest.TestCase):

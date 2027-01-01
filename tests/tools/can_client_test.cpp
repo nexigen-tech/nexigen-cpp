@@ -195,6 +195,7 @@ void check_stats(tools_can::CanClient<app::policies::ConsolePolicy>& client,
                  can::CanPublisher* publisher0, can::CanPublisher* publisher1) {
     const auto stats0 = client.stats("can0");
     const auto stats1 = client.stats("can1");
+    // @scenario tools/can-support#Client behavior and diagnostics stay unchanged
     check(stats0.has_value() && stats0->sent >= 1U && stats0->received >= 1U, "can0 stats");
     check(stats1.has_value() && stats1->sent >= 1U && stats1->received >= 1U, "can1 stats");
     check(stats0.has_value() && stats0->dropped >= 1U, "wrong-channel drop counter");
@@ -876,7 +877,9 @@ bool invalid_send_reported(const StatsResult& before, const StatsResult& after,
 }
 
 bool send_until_buffer_full(can::CanPublisher* publisher, const wire::CanMessage& flood) {
-    for (int index = 0; index < 20000; ++index) {
+    // The publisher worker drains the 1024-entry ring concurrently; allow
+    // enough enqueue attempts to outrun it under sanitizers and parallel load.
+    for (int index = 0; index < 200000; ++index) {
         const auto outcome = publisher->send(flood);
         if (!outcome.has_value() && outcome.error() == nexigen::core::ErrorCode::BufferFull) {
             return true;

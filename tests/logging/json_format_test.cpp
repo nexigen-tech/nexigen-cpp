@@ -349,6 +349,7 @@ void test_dropped_stats_json() {
 
     nlohmann::json document;
     to_json(document, stats);
+    // @scenario logging/logger-concept#DroppedStats formats and serializes every cause
     NX_CHECK(document["rate_limited"] == 1U);
     NX_CHECK(document["buffer_full"] == 2U);
     NX_CHECK(document["slot_exhausted"] == 3U);

@@ -210,6 +210,7 @@ struct FrameSpec {
     std::string_view app{"TEST"};
     std::uint32_t thread_id{7U};
     std::uint16_t version{logging::LogFrame::format_version};
+    std::uint32_t pid{0U}; ///< 0 keeps the publishing process id.
 };
 
 // Publish frames from a main-thread transport (node + publisher + notifier on
@@ -252,7 +253,7 @@ public:
             spec.app.size() < sizeof(frame.app_id) ? spec.app.size() : sizeof(frame.app_id);
         std::memcpy(frame.app_id, spec.app.data(), app_len);
         frame.thread_id = spec.thread_id;
-        frame.pid = static_cast<std::uint32_t>(::getpid());
+        frame.pid = spec.pid != 0U ? spec.pid : static_cast<std::uint32_t>(::getpid());
         frame.log_level = spec.level;
         const std::size_t n = spec.message.size() < sizeof(frame.payload) ? spec.message.size()
                                                                           : sizeof(frame.payload);
@@ -464,3 +465,10 @@ void test_real_daemon_rejects_non_object_config();
 void test_real_daemon_flushes_on_shutdown();
 void test_real_daemon_reports_write_failure();
 void test_real_daemon_published_timebase();
+void test_real_daemon_idle_zero_cpu();
+void test_real_daemon_notification_activation();
+void test_real_daemon_late_subscriber_depth();
+void test_real_daemon_canonical_json_and_directory();
+void test_real_daemon_legacy_affinity_pin();
+void test_real_daemon_explicit_main_thread_spec();
+void test_real_daemon_required_spec_failure();

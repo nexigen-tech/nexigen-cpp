@@ -38,6 +38,21 @@ void test_launch_settings_path_resolution() {
     const exec::detail::SuiteLaunchPlan time_base_plan =
         exec::detail::resolve_suite_launch(manifest, inherit, config, 1, root + "/instance");
     NX_CHECK(time_base_plan.options.time_base_segment == "/nexigen-timebase-plan");
+
+    // Launch-time derivation trims trailing '/' from the run directory.
+    const std::string trailing_root = unique_dir("launch_trailing");
+    const app::RunIdentity trailing_identity{"run-trailing", trailing_root + "/", "1", {}};
+    exec::ExecutionManager trailing_manager;
+    const std::vector<std::string> trailing_command{"/bin/true"};
+    NX_CHECK(trailing_manager.start(trailing_identity, "trail", trailing_command, 0).has_value());
+    const std::string trailing_instance = trailing_root + "/trail/1";
+    NX_CHECK(wait_until([&] { return file_exists(trailing_instance + "/exit.json"); }, 5000));
+    const auto trailing_resource = exec::read_json_file(trailing_instance + "/resource.json");
+    NX_CHECK(trailing_resource.has_value());
+    if (trailing_resource) {
+        NX_CHECK((*trailing_resource)["instance_dir"].get<std::string>() == trailing_instance);
+    }
+    remove_tree(trailing_root);
 }
 
 void test_suite_settings_snapshot_contract() {

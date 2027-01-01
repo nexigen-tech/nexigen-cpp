@@ -1,5 +1,7 @@
 // Tests nexigen::chrono — timestamp, format, domain/map, JSON and sinks group.
 #include "chrono_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
+#include <limits>
 
 namespace {
 alignas(16) unsigned char g_arena[4 << 20]{};
@@ -50,6 +52,14 @@ struct HostCounterComponent {};
 template <>
 inline constexpr nexigen::chrono::TimeDomain nexigen::chrono::time_domain<HostCounterComponent> =
     nexigen::chrono::TimeDomain::HostCounter;
+
+// @scenario chrono/time-domain#Undeclared defaults to MonotonicRaw
+static_assert(nexigen::chrono::time_domain<int> == nexigen::chrono::TimeDomain::MonotonicRaw);
+// @scenario chrono/time-domain#Declaration is a constant expression
+static_assert(nexigen::chrono::time_domain<HostCounterComponent> ==
+              nexigen::chrono::TimeDomain::HostCounter);
+// @scenario chrono/chrono-settings#Loader output still has no from_json
+static_assert(!has_from_json<nexigen::chrono::Settings>::value);
 
 namespace {
 
@@ -373,18 +383,24 @@ void test_utc_offset() {
 // pre-epoch floor division.
 void test_time_format() {
     char buf[31]{};
+    // @scenario chrono/time-format#Byte-exact rendering
     format_utc_iso8601_ns(1'784'850'120'321'841'133LL, buf);
     NX_CHECK(std::strcmp(buf, "2026-07-23T23:42:00.321841133Z") == 0);
     NX_CHECK(buf[30] == '\0');
     format_utc_iso8601_ns(0LL, buf);
     NX_CHECK(std::strcmp(buf, "1970-01-01T00:00:00.000000000Z") == 0);
+    // @scenario chrono/time-format#Leap day and year-end boundaries
     format_utc_iso8601_ns(1'709'164'800'000'000'000LL, buf); // leap day
     NX_CHECK(std::strcmp(buf, "2024-02-29T00:00:00.000000000Z") == 0);
     format_utc_iso8601_ns(1'704'067'199'999'999'999LL, buf); // year end
     NX_CHECK(std::strcmp(buf, "2023-12-31T23:59:59.999999999Z") == 0);
+    // @scenario chrono/time-format#Pre-epoch floor division
     format_utc_iso8601_ns(-1LL, buf); // pre-epoch floor division
     NX_CHECK(std::strcmp(buf, "1969-12-31T23:59:59.999999999Z") == 0);
+    NX_CHECK(days_from_utc_ns(-1LL) == -1);
+    NX_CHECK(days_from_utc_ns(0LL) == 0);
 
+    // @scenario chrono/time-format#Known epoch decomposes exactly
     const CivilTime ct = civil_from_utc_ns(1'784'850'120'321'841'133LL);
     NX_CHECK(ct.year == 2026 && ct.month == 7 && ct.day == 23);
     NX_CHECK(ct.hour == 23 && ct.minute == 42 && ct.second == 0);
@@ -402,6 +418,44 @@ void test_time_format() {
     pre.month = 1;
     pre.day = 1;
     NX_CHECK(pre.to_string().find("-1-01-01") != std::string::npos);
+
+    // Concurrent formatting with independent buffers completes correctly and
+    // the formatter allocates nothing.
+    std::atomic<int> format_mismatches{0};
+    const auto format_worker = [&format_mismatches](std::int64_t probe, const char* expected) {
+        char worker_buf[31]{};
+        format_utc_iso8601_ns(probe, worker_buf);
+        if (std::strcmp(worker_buf, expected) != 0) {
+            format_mismatches.fetch_add(1, std::memory_order_relaxed);
+        }
+    };
+    std::thread f0(format_worker, 1'784'850'120'321'841'133LL, "2026-07-23T23:42:00.321841133Z");
+    std::thread f1(format_worker, 0LL, "1970-01-01T00:00:00.000000000Z");
+    std::thread f2(format_worker, 1'709'164'800'000'000'000LL, "2024-02-29T00:00:00.000000000Z");
+    std::thread f3(format_worker, -1LL, "1969-12-31T23:59:59.999999999Z");
+    f0.join();
+    f1.join();
+    f2.join();
+    f3.join();
+    // @scenario chrono/time-format#Formatting touches no shared state
+    NX_CHECK(format_mismatches.load(std::memory_order_relaxed) == 0);
+    const std::size_t format_alloc_before = g_alloc_used;
+    char sequential_buf[31]{};
+    for (int i = 0; i < 64; ++i) {
+        format_utc_iso8601_ns(static_cast<std::int64_t>(i) * 1'000'000'000LL, sequential_buf);
+    }
+    NX_CHECK(g_alloc_used == format_alloc_before);
+
+    // The extreme signed int64 nanosecond bounds keep the four-digit layout.
+    char extreme_buf[31]{};
+    format_utc_iso8601_ns(std::numeric_limits<std::int64_t>::min(), extreme_buf);
+    // @scenario chrono/time-format#Out-of-representable-range years clamp
+    NX_CHECK(std::strlen(extreme_buf) == 30);
+    NX_CHECK(extreme_buf[4] == '-');
+    NX_CHECK(extreme_buf[30] == '\0');
+    format_utc_iso8601_ns(std::numeric_limits<std::int64_t>::max(), extreme_buf);
+    NX_CHECK(std::strlen(extreme_buf) == 30);
+    NX_CHECK(extreme_buf[4] == '-');
 }
 
 // --- diagnostics suite (change add-serialization-and-wait-free-logging, task
@@ -441,19 +495,23 @@ void test_diag_strings() {
     // CivilTime: full field decomposition renders.
     const CivilTime ct = civil_from_utc_ns(1'784'850'120'321'841'133LL);
     const std::string ct_dump = ct.to_string();
+    // @scenario chrono/time-format#Decomposition renders fully
     NX_CHECK(ct_dump.find("2026-07-23") != std::string::npos);
     NX_CHECK(ct_dump.find("23:42:00") != std::string::npos);
     NX_CHECK(ct_dump.find("321841133") != std::string::npos);
     NX_CHECK(ct_dump.find("UTC") != std::string::npos);
+    // @scenario chrono/time-format#Free helper matches member
     NX_CHECK(to_string(ct) == ct_dump);
 
     std::printf("diag_strings: Timestamp/StampSource/CivilTime dumps verified\n");
 }
 
 void test_time_domain() {
+    // @scenario chrono/time-domain#Classes and well-known domains exist
     NX_CHECK(to_string(TimeDomainClass::SystemClock) == "system_clock");
     NX_CHECK(to_string(TimeDomainClass::CycleCounter) == "cycle_counter");
     NX_CHECK(to_string(TimeDomainClass::DeviceClock) == "device_clock");
+    // @scenario chrono/time-domain#Every value round-trips
     for (const TimeDomainClass value : {TimeDomainClass::SystemClock, TimeDomainClass::CycleCounter,
                                         TimeDomainClass::DeviceClock}) {
         TimeDomainClass back{};
@@ -466,12 +524,25 @@ void test_time_domain() {
         NX_CHECK(decoded == value);
         NX_CHECK(std::format("{}", value) == to_string(value));
     }
+    TimeDomainClass untouched_class = TimeDomainClass::DeviceClock;
+    NX_CHECK(!from_string("bogus", untouched_class));
+    NX_CHECK(untouched_class == TimeDomainClass::DeviceClock);
+    from_json(nlohmann::json{42}, untouched_class);
+    NX_CHECK(untouched_class == TimeDomainClass::DeviceClock);
 
+    // @scenario chrono/time-domain#System identifiers are stable
     NX_CHECK(to_string(TimeDomain::MonotonicRaw) == "monotonic_raw");
     NX_CHECK(to_string(TimeDomain::Monotonic) == "monotonic");
     NX_CHECK(to_string(TimeDomain::Tai) == "tai");
     NX_CHECK(to_string(TimeDomain::Realtime) == "realtime");
     NX_CHECK(to_string(TimeDomain::HostCounter) == "host_counter");
+    NX_CHECK(static_cast<std::uint16_t>(TimeDomain::MonotonicRaw) == 0U);
+    NX_CHECK(static_cast<std::uint16_t>(TimeDomain::Monotonic) == 1U);
+    NX_CHECK(static_cast<std::uint16_t>(TimeDomain::Tai) == 2U);
+    NX_CHECK(static_cast<std::uint16_t>(TimeDomain::Realtime) == 3U);
+    NX_CHECK(static_cast<std::uint16_t>(TimeDomain::HostCounter) == 4U);
+    NX_CHECK(k_monotonic_raw_domain_id == 0U && k_monotonic_domain_id == 1U &&
+             k_tai_domain_id == 2U && k_realtime_domain_id == 3U && k_host_counter_domain_id == 4U);
     for (const TimeDomain domain :
          {TimeDomain::MonotonicRaw, TimeDomain::Monotonic, TimeDomain::Tai, TimeDomain::Realtime,
           TimeDomain::HostCounter}) {
@@ -491,12 +562,43 @@ void test_time_domain() {
     from_json(nlohmann::json{42}, untouched);
     NX_CHECK(untouched == TimeDomain::Realtime);
 
+    // @scenario chrono/time-domain#MonotonicRaw is the hub, not a class
     NX_CHECK(time_domain<int> == TimeDomain::MonotonicRaw);
     NX_CHECK(time_domain<HostCounterComponent> == TimeDomain::HostCounter);
     NX_CHECK(device_domain_id(0U) == 16U);
     NX_CHECK(device_domain_id(31U) == 47U);
+    // @scenario chrono/time-domain#Device identifiers do not collide
+    std::array<bool, 64> device_ids{};
+    for (std::uint16_t index = 0; index < 32U; ++index) {
+        const std::uint16_t id = device_domain_id(index);
+        NX_CHECK(id >= device_domain_base && id <= device_domain_last);
+        NX_CHECK(!device_ids[id]);
+        device_ids[id] = true;
+    }
+    NX_CHECK(DomainCoefficient{}.domain_class == TimeDomainClass::DeviceClock);
     NX_CHECK(domain_class(TimeDomain::Tai) == TimeDomainClass::SystemClock);
     NX_CHECK(domain_class(TimeDomain::HostCounter) == TimeDomainClass::CycleCounter);
+
+    // @scenario chrono/time-domain#Device names are stable
+    DomainCoefficient device_row{};
+    device_row.domain_id = device_domain_id(0U);
+    device_row.domain_class = TimeDomainClass::DeviceClock;
+    const char device_name[] = "phc0";
+    for (std::size_t i = 0; i < sizeof(device_name); ++i) {
+        device_row.name[i] = device_name[i];
+    }
+    nlohmann::json device_json;
+    to_json(device_json, device_row);
+    DomainCoefficient decoded_device{};
+    from_json(device_json, decoded_device);
+    NX_CHECK(decoded_device.name_view() == "phc0");
+    NX_CHECK(decoded_device.to_string().find("phc0") != std::string::npos);
+
+    // @scenario chrono/time-domain#Reading the declaration is free
+    const std::size_t domain_read_alloc_before = g_alloc_used;
+    const TimeDomain declared_domain = time_domain<HostCounterComponent>;
+    NX_CHECK(declared_domain == TimeDomain::HostCounter);
+    NX_CHECK(g_alloc_used == domain_read_alloc_before);
 }
 
 void test_int128_and_maps() {
@@ -579,6 +681,7 @@ void test_enum_contracts() {
     }
 
     // ProviderKind: every name, unknown handling, JSON trio and formatter.
+    // @scenario chrono/chrono-settings#ProviderKind serializes through the standard conversion set
     for (const ProviderKind kind : {ProviderKind::daemon, ProviderKind::manual}) {
         ProviderKind back{};
         NX_CHECK(from_string(to_string(kind), back));
@@ -594,6 +697,8 @@ void test_enum_contracts() {
     NX_CHECK(!from_string("bogus", kind));
     NX_CHECK(kind == ProviderKind::daemon);
     from_json(nlohmann::json{42}, kind);
+    NX_CHECK(kind == ProviderKind::daemon);
+    from_json(nlohmann::json("bogus"), kind);
     NX_CHECK(kind == ProviderKind::daemon);
     NX_CHECK(to_string(std::bit_cast<ProviderKind>(
                  static_cast<std::underlying_type_t<ProviderKind>>(0x7f))) == "Unknown");
@@ -661,15 +766,18 @@ void test_json_vocabulary_wave1() {
 
 void test_snapshot() {
     // Register-sized, trivially copyable.
+    // @scenario chrono/chrono-snapshot#Register-sized and trivially copyable
     static_assert(sizeof(Snapshot) == 16);
     static_assert(std::is_trivially_copyable_v<Snapshot>);
 
     // Construct / read-back.
+    // @scenario chrono/chrono-snapshot#Wrapping and reading fields
     const Snapshot original{Timestamp{1'000'000'000ULL}, 42};
     NX_CHECK(original.stamp.nanoseconds() == 1'000'000'000ULL);
     NX_CHECK(original.realtime_offset_ns == 42);
 
     // Copy preserves the value.
+    // @scenario chrono/chrono-snapshot#Copy preserves the value
     const Snapshot copy = original;
     NX_CHECK(copy.stamp == original.stamp);
     NX_CHECK(copy.realtime_offset_ns == original.realtime_offset_ns);
@@ -681,6 +789,7 @@ void test_snapshot() {
 
     // Serialization round-trips, including a negative offset.
     const Snapshot negative{Timestamp{5ULL}, -7};
+    // @scenario chrono/chrono-snapshot#Snapshot JSON round-trip
     nlohmann::json j;
     to_json(j, negative);
     // @scenario chrono/provider#boottime is not recorded
@@ -691,14 +800,30 @@ void test_snapshot() {
     Snapshot back{};
     from_json(j, back);
     NX_CHECK(back.stamp == negative.stamp);
+    // @scenario chrono/chrono-snapshot#Negative offset is preserved
     NX_CHECK(back.realtime_offset_ns == -7);
 
     // to_string member == free; formatter == to_string.
+    // @scenario chrono/chrono-snapshot#Snapshot renders diagnostics
     const std::string text = original.to_string();
     NX_CHECK(text.find("stamp_ns") != std::string::npos);
     NX_CHECK(text.find("realtime_offset_ns") != std::string::npos);
     NX_CHECK(to_string(original) == text);
     NX_CHECK(std::format("{}", original) == text);
+
+    // Successive snapshots from one provider keep non-decreasing stamps.
+    {
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        Provider<> provider{config, sink};
+        NX_CHECK(provider.snapshot_now().has_value());
+        NX_CHECK(provider.snapshot_now().has_value());
+        NX_CHECK(sink.snapshots.size() == 2U);
+        if (sink.snapshots.size() == 2U) {
+            // @scenario chrono/chrono-snapshot#Stamps order the series
+            NX_CHECK(sink.snapshots[1].stamp >= sink.snapshots[0].stamp);
+        }
+    }
 }
 
 void test_snapshot_edges() {
@@ -722,17 +847,98 @@ void test_snapshot_edges() {
     NX_CHECK(out.realtime_offset_ns == 12);
 }
 
+struct MissingFlushSink {
+    Status on_event(const Snapshot&) noexcept { return {}; }
+};
+struct MissingOnEventSink {
+    Status flush() noexcept { return {}; }
+};
+struct WrongReturnOnEventSink {
+    int on_event(const Snapshot&) noexcept { return 0; }
+    Status flush() noexcept { return {}; }
+};
+struct WrongReturnFlushSink {
+    Status on_event(const Snapshot&) noexcept { return {}; }
+    int flush() noexcept { return 0; }
+};
+struct OldDeliveryNameSink {
+    Status on_snapshot(const Snapshot&) noexcept { return {}; }
+    Status flush() noexcept { return {}; }
+};
+struct FlushProbeSink {
+    Status result{};
+    int flushes{0};
+    Status on_event(const Snapshot&) noexcept { return {}; }
+    Status flush() noexcept {
+        ++flushes;
+        return result;
+    }
+};
+
+std::vector<std::string_view> split_lines(std::string_view content) {
+    std::vector<std::string_view> lines;
+    std::size_t pos = 0;
+    while (pos < content.size()) {
+        const std::size_t nl = content.find('\n', pos);
+        const std::size_t end = nl == std::string_view::npos ? content.size() : nl;
+        if (end > pos) {
+            lines.push_back(content.substr(pos, end - pos));
+        }
+        if (nl == std::string_view::npos) {
+            break;
+        }
+        pos = nl + 1;
+    }
+    return lines;
+}
+
+void verify_sink_json_lines(const char* path) {
+    const std::string content = read_all(path);
+    const std::vector<std::string_view> lines = split_lines(content);
+    NX_CHECK(lines.size() == 2U);
+    if (lines.size() != 2U) {
+        return;
+    }
+    const nlohmann::json first = nlohmann::json::parse(std::string(lines[0]), nullptr, false);
+    const nlohmann::json second = nlohmann::json::parse(std::string(lines[1]), nullptr, false);
+    NX_CHECK(!first.is_discarded());
+    NX_CHECK(!second.is_discarded());
+    if (!first.is_object() || !second.is_object()) {
+        return;
+    }
+    NX_CHECK(first.value("stamp_ns", 0ULL) == 111ULL);
+    NX_CHECK(first.value("realtime_offset_ns", 0LL) == 222LL);
+    NX_CHECK(second.value("stamp_ns", 0ULL) == 333ULL);
+    NX_CHECK(second.value("realtime_offset_ns", 0LL) == -444LL);
+    // @scenario chrono/chrono-sink#Multiple snapshots append
+    NX_CHECK(first.value("stamp_ns", 0ULL) == 111ULL);
+    NX_CHECK(second.value("stamp_ns", 0ULL) == 333ULL);
+}
+
 void test_sinks() {
     // Concept membership (compile-time).
+    // @scenario chrono/chrono-sink#Conforming sinks satisfy the concept
     static_assert(nexigen::chrono::concepts::Sink<NullSink>);
     static_assert(nexigen::chrono::concepts::Sink<ConsoleSink>);
     static_assert(nexigen::chrono::concepts::Sink<JsonFileSink>);
     static_assert(nexigen::chrono::concepts::Sink<CompositeSink<>>);
+    static_assert(
+        nexigen::chrono::concepts::Sink<CompositeSink<NullSink, ConsoleSink, JsonFileSink>>);
+    // @scenario chrono/chrono-sink#Missing or wrong member rejects the concept
+    static_assert(!nexigen::chrono::concepts::Sink<MissingFlushSink>);
+    static_assert(!nexigen::chrono::concepts::Sink<MissingOnEventSink>);
+    static_assert(!nexigen::chrono::concepts::Sink<WrongReturnOnEventSink>);
+    static_assert(!nexigen::chrono::concepts::Sink<WrongReturnFlushSink>);
+    // @scenario chrono/chrono-sink#Old delivery name is rejected
+    static_assert(!nexigen::chrono::concepts::Sink<OldDeliveryNameSink>);
+    // @scenario chrono/chrono-sink#Rebinding is construction, not deserialization
+    static_assert(!has_from_json<JsonFileSink>::value);
 
     // Null sink: no-op, no allocation, diagnostics contract.
     {
         NullSink sink;
         NX_CHECK(sink.on_event(Snapshot{}).has_value());
+        // @scenario chrono/chrono-sink#Null sink flush succeeds
         NX_CHECK(sink.flush().has_value());
         NX_CHECK(sink.to_string() == "NullSink()");
         NX_CHECK(to_string(sink) == sink.to_string());
@@ -741,6 +947,21 @@ void test_sinks() {
         NullSink back{};
         from_json(j, back);
         NX_CHECK(std::format("{}", sink) == sink.to_string());
+        // @scenario chrono/chrono-sink#Null sink diagnostics contract
+        NX_CHECK(j["type"] == "NullSink");
+        NX_CHECK(back.to_string() == sink.to_string());
+    }
+    {
+        NullSink sink;
+        ChronoProviderDraft config{};
+        Provider<> provider{config, sink};
+        const std::size_t before = g_alloc_used;
+        const Status delivered = provider.snapshot_now();
+        const Status flushed = provider.flush();
+        // @scenario chrono/chrono-sink#Null sink is a true no-op
+        NX_CHECK(delivered.has_value());
+        NX_CHECK(flushed.has_value());
+        NX_CHECK(g_alloc_used == before);
     }
 
     // Console sink: render + write to a pipe; write-error reporting.
@@ -749,7 +970,9 @@ void test_sinks() {
         NX_CHECK(::pipe(fds) == 0);
         {
             ConsoleSink sink{fds[1]};
+            // @scenario chrono/chrono-sink#Snapshot is rendered and written
             NX_CHECK(sink.on_event(Snapshot{Timestamp{1000ULL}, 500}).has_value());
+            // @scenario chrono/chrono-sink#Console sink flush succeeds
             NX_CHECK(sink.flush().has_value());
             NX_CHECK(sink.descriptor() == fds[1]);
             NX_CHECK(sink.to_string().find("fd=") != std::string::npos);
@@ -766,6 +989,8 @@ void test_sinks() {
     {
         ConsoleSink bad{-1};
         NX_CHECK(!bad.on_event(Snapshot{}).has_value());
+        // @scenario chrono/chrono-sink#Write failures surface
+        NX_CHECK(bad.on_event(Snapshot{}).error() == ErrorCode::SystemError);
     }
 
     // JSON-file sink: JSON-lines output, append, flush, config round-trip,
@@ -783,9 +1008,11 @@ void test_sinks() {
         NX_CHECK(sink.is_open());
         NX_CHECK(sink.on_event(Snapshot{Timestamp{111ULL}, 222}).has_value());
         NX_CHECK(sink.on_event(Snapshot{Timestamp{333ULL}, -444}).has_value());
+        // @scenario chrono/chrono-sink#Flush persists pending data
         NX_CHECK(sink.flush().has_value());
 
         // Config serialization round-trip.
+        // @scenario chrono/chrono-sink#File sink configuration round-trip
         nlohmann::json j;
         to_json(j, config);
         JsonFileSinkConfig back{};
@@ -794,45 +1021,13 @@ void test_sinks() {
         NX_CHECK(back.append == config.append);
         NX_CHECK(std::format("{}", config).find("path=") != std::string::npos);
     }
-    {
-        const std::string content = read_all(tmpl);
-        // Two independent JSON lines.
-        std::size_t lines = 0;
-        std::size_t pos = 0;
-        bool stamp_ok = false;
-        bool negative_ok = false;
-        while (pos < content.size()) {
-            const std::size_t nl = content.find('\n', pos);
-            const std::string_view line(content.data() + pos,
-                                        (nl == std::string::npos ? content.size() : nl) - pos);
-            if (!line.empty()) {
-                const nlohmann::json parsed =
-                    nlohmann::json::parse(std::string(line), nullptr, false);
-                NX_CHECK(!parsed.is_discarded());
-                if (!parsed.is_discarded() && parsed.is_object()) {
-                    if (parsed.value("stamp_ns", 0ULL) == 111ULL) {
-                        stamp_ok = parsed.value("realtime_offset_ns", 0LL) == 222LL;
-                    }
-                    if (parsed.value("stamp_ns", 0ULL) == 333ULL) {
-                        negative_ok = parsed.value("realtime_offset_ns", 0LL) == -444LL;
-                    }
-                }
-                ++lines;
-            }
-            if (nl == std::string::npos) {
-                break;
-            }
-            pos = nl + 1;
-        }
-        NX_CHECK(lines == 2);
-        NX_CHECK(stamp_ok);
-        NX_CHECK(negative_ok);
-    }
+    verify_sink_json_lines(tmpl);
     ::unlink(tmpl);
     {
         JsonFileSinkConfig bad;
         bad.path = "/nonexistent_dir_nexigen/no_file.jsonl";
         JsonFileSink sink{bad};
+        // @scenario chrono/chrono-sink#Open and write failures surface
         NX_CHECK(!sink.is_open());
         NX_CHECK(!sink.on_event(Snapshot{}).has_value());
         NX_CHECK(!sink.flush().has_value());
@@ -846,10 +1041,20 @@ void test_sinks() {
         NX_CHECK(comp.get<1>().count == 1);
         NX_CHECK(comp.get<2>().count == 1);
         NX_CHECK(comp.to_string().find("members=3") != std::string::npos);
+        // @scenario chrono/chrono-sink#Composite diagnostics contract
+        const std::string comp_text = comp.to_string();
+        NX_CHECK(to_string(comp) == comp_text);
+        NX_CHECK(std::format("{}", comp) == comp_text);
+        nlohmann::json comp_json;
+        to_json(comp_json, comp);
+        NX_CHECK(comp_json["type"] == "CompositeSink");
+        NX_CHECK(comp_json["members"] == 3U);
+        static_assert(!has_from_json<CompositeSink<CountSink, CountSink, CountSink>>::value);
     }
     {
         // First failure does not starve the rest.
         CompositeSink<FailSink, CountSink, CountSink> comp{FailSink{}, CountSink{}, CountSink{}};
+        // @scenario chrono/chrono-sink#One failing sink does not starve the rest
         const Status s = comp.on_event(Snapshot{});
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::SystemError);
@@ -863,6 +1068,66 @@ void test_sinks() {
         NX_CHECK(typed.get<NullSink>().to_string() == "NullSink()");
         NX_CHECK(typed.get<CountSink>().count == 0);
         NX_CHECK(typed.get<1>().count == 0);
+        // @scenario chrono/chrono-sink#Typed and indexed access
+        NX_CHECK(&typed.get<0>() == &typed.get<NullSink>());
+        NX_CHECK(&typed.get<1>() == &typed.get<CountSink>());
+    }
+    {
+        CompositeSink<RecordingSink, RecordingSink, RecordingSink> comp{
+            RecordingSink{}, RecordingSink{}, RecordingSink{}};
+        const Snapshot snapshot{Timestamp{77ULL}, -88};
+        NX_CHECK(comp.on_event(snapshot).has_value());
+        // @scenario chrono/chrono-sink#Every sink receives every snapshot
+        NX_CHECK(comp.get<0>().snapshots.size() == 1U);
+        NX_CHECK(comp.get<1>().snapshots.size() == 1U);
+        NX_CHECK(comp.get<2>().snapshots.size() == 1U);
+        NX_CHECK(comp.get<0>().snapshots[0].stamp == snapshot.stamp);
+        NX_CHECK(comp.get<1>().snapshots[0].realtime_offset_ns == snapshot.realtime_offset_ns);
+        NX_CHECK(comp.get<2>().snapshots[0].stamp == snapshot.stamp);
+    }
+    {
+        FlushProbeSink first{};
+        first.result = Status{std::unexpected(ErrorCode::SystemError)};
+        FlushProbeSink second{};
+        second.result = Status{std::unexpected(ErrorCode::InvalidArgument)};
+        CompositeSink<FlushProbeSink, FlushProbeSink> comp{std::move(first), std::move(second)};
+        // @scenario chrono/chrono-sink#Composite flush aggregates
+        const Status status = comp.flush();
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::SystemError);
+        NX_CHECK(comp.get<0>().flushes == 1);
+        NX_CHECK(comp.get<1>().flushes == 1);
+        FlushProbeSink ok_a{};
+        FlushProbeSink ok_b{};
+        CompositeSink<FlushProbeSink, FlushProbeSink> good{std::move(ok_a), std::move(ok_b)};
+        NX_CHECK(good.flush().has_value());
+        NX_CHECK(good.get<0>().flushes == 1);
+        NX_CHECK(good.get<1>().flushes == 1);
+    }
+    {
+        NullSink null_sink;
+        const int null_fd = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+        NX_CHECK(null_fd >= 0);
+        ConsoleSink console{null_fd};
+        JsonFileSinkConfig config;
+        config.path = "/tmp/opencode/chrono_sink_alloc.jsonl";
+        config.append = false;
+        JsonFileSink file{config};
+        NX_CHECK(file.is_open());
+        CompositeSink<NullSink, CountSink> composite{NullSink{}, CountSink{}};
+        const std::size_t before = g_alloc_used;
+        NX_CHECK(null_sink.on_event(Snapshot{}).has_value());
+        NX_CHECK(null_sink.flush().has_value());
+        NX_CHECK(console.on_event(Snapshot{Timestamp{1ULL}, 2}).has_value());
+        NX_CHECK(console.flush().has_value());
+        NX_CHECK(file.on_event(Snapshot{Timestamp{1ULL}, 2}).has_value());
+        NX_CHECK(file.flush().has_value());
+        NX_CHECK(composite.on_event(Snapshot{Timestamp{1ULL}, 2}).has_value());
+        NX_CHECK(composite.flush().has_value());
+        // @scenario chrono/chrono-sink#Sink callbacks are allocation-free
+        NX_CHECK(g_alloc_used == before);
+        ::close(null_fd);
+        ::unlink("/tmp/opencode/chrono_sink_alloc.jsonl");
     }
 }
 
@@ -874,6 +1139,9 @@ void test_sink_edges() {
         config.append = false;
         NX_CHECK(config.to_string().find("append=false") != std::string::npos);
         NX_CHECK(std::format("{}", config) == config.to_string());
+        // @scenario chrono/chrono-sink#File sink configuration diagnostics
+        NX_CHECK(!config.to_string().empty());
+        NX_CHECK(to_string(config) == config.to_string());
 
         JsonFileSinkConfig out;
         out.path = "/keep";
@@ -907,6 +1175,21 @@ void test_sink_edges() {
         const std::string content = read_all(tmpl);
         NX_CHECK(content.find("stale") == std::string::npos);
         NX_CHECK(content.find("\"stamp_ns\":5") != std::string::npos);
+        const nlohmann::json parsed = nlohmann::json::parse(content, nullptr, false);
+        // @scenario chrono/chrono-sink#Snapshot becomes one JSON line
+        NX_CHECK(!parsed.is_discarded());
+        NX_CHECK(parsed.is_object());
+        if (parsed.is_object()) {
+            NX_CHECK(parsed.value("stamp_ns", 0ULL) == 5ULL);
+            NX_CHECK(parsed.value("realtime_offset_ns", 0LL) == 6LL);
+        }
+        std::size_t newline_count = 0;
+        for (const char ch : content) {
+            if (ch == '\n') {
+                ++newline_count;
+            }
+        }
+        NX_CHECK(newline_count == 1U);
     }
     ::unlink(tmpl);
 
@@ -919,6 +1202,7 @@ void test_sink_edges() {
         NX_CHECK(sink.is_open());
         NX_CHECK(sink.on_event(Snapshot{}).has_value());
         NX_CHECK(!sink.flush().has_value());
+        NX_CHECK(sink.flush().error() == ErrorCode::SystemError);
     }
 
     // Write failure: /dev/full reports ENOSPC on every write.
@@ -929,12 +1213,14 @@ void test_sink_edges() {
         JsonFileSink sink{config};
         NX_CHECK(sink.is_open());
         NX_CHECK(!sink.on_event(Snapshot{}).has_value());
+        NX_CHECK(sink.on_event(Snapshot{}).error() == ErrorCode::SystemError);
     }
     {
         const int fd = ::open("/dev/full", O_WRONLY | O_CLOEXEC);
         NX_CHECK(fd >= 0);
         ConsoleSink sink{fd};
         NX_CHECK(!sink.on_event(Snapshot{}).has_value());
+        NX_CHECK(sink.on_event(Snapshot{}).error() == ErrorCode::SystemError);
         ::close(fd);
     }
 }

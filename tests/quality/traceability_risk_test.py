@@ -232,6 +232,17 @@ class TraceabilityRiskTest(unittest.TestCase):
                 self.assertIn(f"tier:{tier} target must be below 100.00%",
                               result.stdout)
 
+    def test_standard_full_binding_floor_100_passes(self) -> None:
+        fixture = self.fixture(
+            risk=RISK_HEADER + "core/result\tstandard\t100.0\tfixture reason\n")
+        fixture.write("tests/core/core_test.cpp", ALL_BOUND)
+        result = self.generated_check(fixture, [
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+        ])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("capabilities_below_floor 0", result.stdout)
+        self.assertIn("tier:standard 100.00%", result.stdout)
+
     # @scenario wire/schema-layout#Traceability binds the moved capability
     def test_wire_schema_layout_is_bound_to_gate_tests(self) -> None:
         traceability = (REPO_ROOT / "quality" / "traceability.tsv").read_text(

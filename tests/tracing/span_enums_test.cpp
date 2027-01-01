@@ -6,12 +6,45 @@
 
 namespace {
 
+// @scenario tracing/span-enums#Enumerator sets are complete
+static_assert(static_cast<std::underlying_type_t<tracing::SpanKind>>(tracing::SpanKind::Internal) ==
+              0U);
+static_assert(static_cast<std::underlying_type_t<tracing::SpanKind>>(tracing::SpanKind::Server) ==
+              1U);
+static_assert(static_cast<std::underlying_type_t<tracing::SpanKind>>(tracing::SpanKind::Client) ==
+              2U);
+static_assert(static_cast<std::underlying_type_t<tracing::SpanKind>>(tracing::SpanKind::Producer) ==
+              3U);
+static_assert(static_cast<std::underlying_type_t<tracing::SpanKind>>(tracing::SpanKind::Consumer) ==
+              4U);
+static_assert(
+    static_cast<std::underlying_type_t<tracing::SpanStatus>>(tracing::SpanStatus::Unset) == 0U);
+static_assert(static_cast<std::underlying_type_t<tracing::SpanStatus>>(tracing::SpanStatus::Ok) ==
+              1U);
+static_assert(
+    static_cast<std::underlying_type_t<tracing::SpanStatus>>(tracing::SpanStatus::Error) == 2U);
+static_assert(static_cast<std::underlying_type_t<tracing::SamplingDecision>>(
+                  tracing::SamplingDecision::Drop) == 0U);
+static_assert(static_cast<std::underlying_type_t<tracing::SamplingDecision>>(
+                  tracing::SamplingDecision::RecordAndSample) == 1U);
+// @scenario tracing/span-enums#Enums are distinct and byte-sized
+static_assert(!std::is_same_v<tracing::SpanKind, tracing::SpanStatus>);
+static_assert(!std::is_same_v<tracing::SpanKind, tracing::SamplingDecision>);
+static_assert(!std::is_same_v<tracing::SpanStatus, tracing::SamplingDecision>);
+static_assert(std::is_same_v<std::underlying_type_t<tracing::SpanKind>, std::uint8_t>);
+static_assert(std::is_same_v<std::underlying_type_t<tracing::SpanStatus>, std::uint8_t>);
+static_assert(std::is_same_v<std::underlying_type_t<tracing::SamplingDecision>, std::uint8_t>);
+static_assert(sizeof(tracing::SpanKind) == 1U);
+static_assert(sizeof(tracing::SpanStatus) == 1U);
+static_assert(sizeof(tracing::SamplingDecision) == 1U);
+
 void test_span_enums() {
     using tracing::SpanKind;
     using tracing::SpanStatus;
     using tracing::SamplingDecision;
 
     // Every enumerator renders its exact spelling and parses back.
+    // @scenario tracing/span-enums#SpanKind name mapping
     for (const auto& [value, name] :
          std::array<std::pair<SpanKind, std::string_view>, 5>{{{SpanKind::Internal, "Internal"},
                                                                {SpanKind::Server, "Server"},
@@ -23,6 +56,7 @@ void test_span_enums() {
         NX_CHECK(tracing::from_string(name, parsed));
         NX_CHECK(parsed == value);
     }
+    // @scenario tracing/span-enums#SpanStatus name mapping
     for (const auto& [value, name] :
          std::array<std::pair<SpanStatus, std::string_view>, 3>{{{SpanStatus::Unset, "Unset"},
                                                                  {SpanStatus::Ok, "Ok"},
@@ -32,6 +66,7 @@ void test_span_enums() {
         NX_CHECK(tracing::from_string(name, parsed));
         NX_CHECK(parsed == value);
     }
+    // @scenario tracing/span-enums#SamplingDecision name mapping
     for (const auto& [value, name] : std::array<std::pair<SamplingDecision, std::string_view>, 2>{
              {{SamplingDecision::Drop, "Drop"},
               {SamplingDecision::RecordAndSample, "RecordAndSample"}}}) {
@@ -53,6 +88,7 @@ void test_span_enums() {
     NX_CHECK(pre_kind == SpanKind::Server);
 
     // Garbage casts render "Unknown" (static storage, no throw).
+    // @scenario tracing/span-enums#Unknown values render safely
     NX_CHECK(tracing::to_string(std::bit_cast<SpanKind>(
                  static_cast<std::underlying_type_t<SpanKind>>(99))) == "Unknown");
     NX_CHECK(tracing::to_string(std::bit_cast<SpanStatus>(
@@ -62,6 +98,7 @@ void test_span_enums() {
 
     // --- task 2.2: JSON round-trips through nlohmann under -fno-exceptions.
     {
+        // @scenario tracing/span-enums#Span enum JSON round-trips
         const nlohmann::json j_kind = SpanKind::Client;
         NX_CHECK(j_kind.is_string() && j_kind.get<std::string>() == "Client");
         SpanKind back = SpanKind::Internal;
@@ -111,6 +148,7 @@ void test_span_enums() {
     // Hostile JSON: numbers/objects/arrays/null/unknown strings on a
     // pre-initialized value — returns normally, value still Unset.
     {
+        // @scenario tracing/span-enums#Invalid JSON is rejected without aborting
         const std::array<nlohmann::json, 6> hostile{
             nlohmann::json(42),      nlohmann::json(-1),      nlohmann::json{{"a", "b"}},
             nlohmann::json{1, 2, 3}, nlohmann::json(nullptr), nlohmann::json("NotAnEnum")};
@@ -132,9 +170,11 @@ void test_span_enums() {
     }
 
     // std::format renders canonical names; width/fill/alignment honored.
+    // @scenario tracing/span-enums#Span enums format by canonical name
     NX_CHECK(std::format("{}", SpanKind::Server) == "Server");
     NX_CHECK(std::format("{}", SpanStatus::Error) == "Error");
     NX_CHECK(std::format("{}", SamplingDecision::Drop) == "Drop");
+    // @scenario tracing/span-enums#Width and alignment are honored
     NX_CHECK(std::format("{:*>10}", SpanKind::Client) == "****Client");
     NX_CHECK(std::format("{:<8}|", SpanStatus::Ok) == "Ok      |");
     NX_CHECK(std::format("{:>14}", SamplingDecision::Drop) == "          Drop");

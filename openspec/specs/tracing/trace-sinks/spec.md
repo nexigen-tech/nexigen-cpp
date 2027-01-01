@@ -27,12 +27,7 @@ Defines the span sinks: console rendering, rotating rate-limited JSONL files wit
 
 ### Requirement: JsonFileTraceSink JSONL output
 
-`JsonFileTraceSink` SHALL write one complete JSON object per span per line with
-canonical monotonic start/end instants, boot token, UTC ISO-8601 instants from the time
-base (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ` from `nexigen::chrono`), zero-padded 16-character
-hex identifiers, kind/status canonical names, and typed key/value attributes; `flush()`
-SHALL synchronize the file, surfacing I/O failures as `SystemError`. Scratch overflow is
-pinned by its own scenario as a counted whole-line discard.
+`JsonFileTraceSink` SHALL write one JSON object per span per line with monotonic start/end instants, boot token, UTC ISO-8601 instants (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`) from the time base, zero-padded 16-char hex ids, kind/status names, and key/value attributes; `flush()` SHALL sync the file and surface I/O failures as `SystemError`. Scratch overflow is a counted line discard. Consumers SHALL treat lines lacking `start_mono_ns`, `end_mono_ns` or `boot` as legacy and use their ISO timestamps.
 
 #### Scenario: One parseable JSON object per span per line
 
@@ -46,8 +41,8 @@ pinned by its own scenario as a counted whole-line discard.
 
 #### Scenario: Legacy lines remain readable
 
-- **WHEN** a reader parses a line that has no `start_mono_ns`, `end_mono_ns`, or `boot` field
-- **THEN** it treats the line as the legacy format and relies on the ISO timestamps alone
+- **WHEN** a consumer parses a line that has no `start_mono_ns`, `end_mono_ns`, or `boot` field
+- **THEN** the absence marks the line as the legacy format and the consumer relies on the ISO timestamps alone
 
 #### Scenario: Timestamps render in UTC ISO-8601 shape
 
@@ -102,6 +97,7 @@ overflow or failed writes SHALL NOT consume a token.
 
 - **WHEN** no rate limit is configured
 - **THEN** every drained span lands in the file and no summary lines appear
+
 ### Requirement: ChromeTraceSink Perfetto-compatible output
 
 `ChromeTraceSink` SHALL produce a Chrome Trace Event format JSON file: a single parseable JSON object whose `traceEvents` array holds one complete (`"ph": "X"`) event per span with `name`, `cat` (the span kind's canonical name), `ts` and `dur` in integer microseconds, `pid`, `tid`, and an `args` object carrying the trace id, span id, parent span id as hexadecimal strings and every span attribute — so the file loads and renders an execution timeline in Perfetto (`ui.perfetto.dev`).

@@ -19,6 +19,7 @@ expect_exit() {
     fi
 }
 
+# @scenario recorder/export#Help is successful
 expect_exit 0 --help
 expect_exit 2
 expect_exit 2 bogus

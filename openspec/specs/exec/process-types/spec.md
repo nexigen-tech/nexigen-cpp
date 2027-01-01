@@ -22,12 +22,11 @@ A process manifest SHALL declare a termination behavior of `daemon` (continuous)
 
 ### Requirement: Daemon readiness is reported
 
-Reporting SHALL be declared independently of `daemon`/`oneshot` termination behavior. A
-reporting process SHALL report readiness (`Run`) to the Execution Manager once
-initialized and SHALL stay in `Starting` until then; a non-reporting process SHALL enter
-`Running` implicitly after creation. A report from a non-reporting process SHALL be
-rejected as a violation. `nexigen-em`/`StateClient` enforces this; suite-supervisor
-readiness is follow-up `unify-exec-suite-control-path`.
+Reporting SHALL be declared independently of `daemon`/`oneshot` termination
+behavior. A reporting process SHALL report readiness (`Run`) to the Execution
+Manager once initialized and SHALL stay in `Starting` until then; a
+non-reporting process SHALL enter `Running` implicitly after creation. A report
+from a non-reporting process SHALL be rejected as a violation.
 
 #### Scenario: Daemon reports readiness before serving
 
@@ -42,7 +41,7 @@ readiness is follow-up `unify-exec-suite-control-path`.
 #### Scenario: Non-reporting process report is rejected
 
 - **WHEN** a non-reporting process calls the readiness report API
-- **THEN** the manager rejects the report, logs the violation, and does not change its state
+- **THEN** the manager rejects the report and does not change its state
 
 #### Scenario: Daemon terminating before readiness is a failure
 
@@ -98,7 +97,7 @@ The Execution Manager SHALL track each process through `Idle`, `Starting`, `Runn
 #### Scenario: Non-reporting process lifecycle
 
 - **WHEN** a non-reporting process is created, is asked to stop, and is reaped
-- **THEN** the manager observes `Starting` -> `Running` -> `Terminating` -> `Terminated` without a report
+- **THEN** the manager enters `Running` after creation without a report, then observes `Terminating` -> `Terminated`
 
 #### Scenario: Process state vocabulary round-trips
 

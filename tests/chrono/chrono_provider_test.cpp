@@ -753,6 +753,7 @@ void test_chrono_worker_thread_settings() {
     std::snprintf(path, sizeof path, "/tmp/opencode/chrono-worker-%d.json", ::getpid());
 
     // Canonical worker fields and a legacy mask in one document: canonical wins.
+    // @scenario chrono/chrono-settings#Canonical worker fields win in one file
     NX_CHECK(write_file(path, R"({"collect_interval_ns":1000000,"core_mask":5,)"
                               R"("worker_thread":{"name":"chrono-worker","policy":"rr",)"
                               R"("priority":40,"mode":"required","cpus":[64,65]}})"));
@@ -767,6 +768,7 @@ void test_chrono_worker_thread_settings() {
     NX_CHECK(merged.options().worker_thread().cpus().contains(64U));
     NX_CHECK(merged.options().worker_thread().cpus().contains(65U));
     NX_CHECK(merged.options().worker_thread().cpus().count() == 2U);
+    // @scenario chrono/chrono-settings#Provider config receives every mapped field
     ChronoProviderDraft config{};
     NX_CHECK(apply_to(merged, config).has_value());
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{1'000'000});
@@ -800,17 +802,23 @@ void test_chrono_worker_thread_settings() {
 
 void test_settings() {
     const char* path = "/tmp/nexigen_chrono_settings.json";
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
+    ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
 
     // A present file is parsed and reports loaded.
     NX_CHECK(write_file(path, "{\"collect_interval_ns\": 2000000, \"core_mask\": 3}"));
     {
         Settings settings;
+        // @scenario chrono/chrono-settings#Caller supplies the path
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.loaded());
         NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{2000000});
+        // @scenario chrono/chrono-settings#Unset variables do not erase file values
         NX_CHECK(settings.options().worker_thread().cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(0x3));
         NX_CHECK(settings.diagnostics().empty());
+        // @scenario chrono/chrono-settings#Default kind is daemon
+        NX_CHECK(settings.options().kind() == ProviderKind::daemon);
     }
 
     // Environment has highest priority.
@@ -818,8 +826,13 @@ void test_settings() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Core mask override parses an integer
+        // @scenario chrono/chrono-settings#Environment overrides the file
         NX_CHECK(settings.options().worker_thread().cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(5));
+        // @scenario chrono/chrono-settings#Legacy environment override remains effective
+        NX_CHECK(settings.options().worker_thread().apply_mode() ==
+                 nexigen::runtime::ThreadApplyMode::BestEffort);
     }
     {
         // File-only mode skips the environment overlay; the file `core_mask`
@@ -836,11 +849,14 @@ void test_settings() {
     NX_CHECK(write_file(path, "{ not json"));
     {
         Settings settings;
+        // @scenario chrono/chrono-settings#Malformed JSON is reported but does not stop the load
         const Status s = load_chrono_settings(core::SettingsPath{path}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
         NX_CHECK(!settings.diagnostics().empty());
         NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(settings.diagnostics()[0].source == core::SettingsSource::Local);
+        NX_CHECK(settings.diagnostics()[0].message.find("malformed JSON") != std::string::npos);
     }
 
     // Invalid value keeps the default and records the shared wording.
@@ -859,6 +875,7 @@ void test_settings() {
     // Empty path yields defaults with no diagnostics.
     {
         Settings settings;
+        // @scenario chrono/chrono-settings#Empty path yields defaults
         NX_CHECK(load_chrono_settings(core::SettingsPath{}, settings).has_value());
         NX_CHECK(!settings.loaded());
         NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
@@ -869,10 +886,12 @@ void test_settings() {
     // A missing file is not an error and produces no diagnostics.
     {
         Settings settings;
+        // @scenario chrono/chrono-settings#Missing source is not a failure
         NX_CHECK(load_chrono_settings(core::SettingsPath{"/tmp/nexigen_chrono_nonexistent.json"},
                                       settings)
                      .has_value());
         NX_CHECK(!settings.loaded());
+        // @scenario chrono/chrono-settings#Missing files produce no diagnostics
         NX_CHECK(settings.diagnostics().empty());
     }
 
@@ -886,22 +905,27 @@ void test_settings() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#File sets the kind
         NX_CHECK(settings.options().kind() == ProviderKind::manual);
     }
     NX_CHECK(write_file(path, R"({"kind":"bogus"})"));
     {
         Settings settings;
         NX_CHECK(!load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Invalid kind keeps the previous value
         NX_CHECK(settings.options().kind() == ProviderKind::daemon);
         NX_CHECK(!settings.diagnostics().empty());
         NX_CHECK(settings.diagnostics()[0].field == "kind");
+        NX_CHECK(settings.diagnostics()[0].source == core::SettingsSource::Local);
     }
     NX_CHECK(write_file(path, R"({"kind":"manual"})"));
     NX_CHECK(::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "5", 1) == 0);
     {
         Settings settings;
+        // @scenario chrono/chrono-settings#Environment overrides do not touch the kind
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.options().kind() == ProviderKind::manual);
+        NX_CHECK(settings.diagnostics().empty());
     }
     NX_CHECK(::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS") == 0);
 
@@ -962,6 +986,7 @@ void test_settings_sink() {
         "/tmp/opencode/chrono_sink_" + std::to_string(static_cast<long long>(::getpid())) + ".json";
 
     // The file carries the time-base client settings.
+    // @scenario chrono/chrono-settings#Absent environment keeps the file value
     NX_CHECK(write_file(path.c_str(), R"({"collect_interval_ns":1,)"
                                       R"("segment_name":"/local-timebase",)"
                                       R"("holdover_ns":2000})"));
@@ -987,6 +1012,7 @@ void test_settings_sink() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Settings format through std::format
         NX_CHECK(std::format("{}", settings) == settings.to_string());
         nlohmann::json j;
         to_json(j, settings);

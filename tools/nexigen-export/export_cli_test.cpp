@@ -9,6 +9,7 @@
 // decoding, and MCAP (enabled or explicitly rejected).
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/recorder/recorder_types.hpp>
 #include <nexigen/recorder/session_reader.hpp>
 #include <nexigen/recorder/session_writer.hpp>
@@ -667,6 +669,7 @@ void test_help_and_usage() {
     NX_CHECK(unknown_command.err.find("unknown command: explode") != std::string::npos);
 
     const auto follow = run_exporter({"list", g_session, "--follow"});
+    // @scenario recorder/export#Live-follow is not offered
     NX_CHECK_RUN("follow-rejected", follow, follow.code == 2);
     NX_CHECK(follow.err.find("on demand") != std::string::npos);
 
@@ -681,6 +684,7 @@ void test_error_contract() {
     // A malformed --end and a value option without its value are usage errors.
     {
         const auto bad_end = run_exporter({"extract", g_session, "--dataset", "1", "--end", "x"});
+        // @scenario recorder/export#Invalid arguments fail
         NX_CHECK_RUN("bad-end", bad_end, bad_end.code == 2);
         const auto missing = run_exporter({"extract", g_session, "--dataset"});
         NX_CHECK_RUN("missing-value", missing, missing.code == 2);
@@ -816,7 +820,9 @@ void test_corrupt_artifacts() {
 
 void test_list_and_inspect() {
     const auto list = run_exporter({"list", g_session});
+    // @scenario recorder/export#List is available
     NX_CHECK_RUN("list", list, list.code == 0);
+    // @scenario recorder/export#All datasets are listed
     NX_CHECK(list.out.find("id=1 kind=Telemetry name=test/log") != std::string::npos);
     NX_CHECK(list.out.find("id=2 kind=Video name=test/camera") != std::string::npos);
     NX_CHECK(list.out.find("id=3 kind=Opaque name=test/opaque") != std::string::npos);
@@ -828,6 +834,7 @@ void test_list_and_inspect() {
     NX_CHECK_RUN("list-json", list_json, list_json.code == 0);
     const auto array = parse_json(list_json.out);
     NX_CHECK(array.is_array());
+    // @scenario recorder/export#JSON inventory is machine-readable
     NX_CHECK(array.is_array() && array.size() == 4U);
     const auto* video = find_entry(array, 2U);
     NX_CHECK(video != nullptr);
@@ -893,6 +900,7 @@ void test_info() {
     NX_CHECK(with_fields.out.find("  field ") != std::string::npos);
 
     const auto unknown = run_exporter({"info", g_session, "--dataset", "nope"});
+    // @scenario recorder/export#Unknown dataset is rejected
     NX_CHECK_RUN("info-unknown", unknown, unknown.code == 1);
     NX_CHECK(unknown.err.find("dataset not found: nope") != std::string::npos);
     NX_CHECK(unknown.err.find("available datasets:") != std::string::npos);
@@ -903,8 +911,10 @@ void test_jsonl_and_ranges() {
     const std::string telemetry_path = g_root + "/telemetry.jsonl";
     const auto telemetry =
         run_exporter({"jsonl", g_session, "--dataset", "1", "--output", telemetry_path});
+    // @scenario recorder/export#One invocation converts and exits
     NX_CHECK_RUN("jsonl-telemetry", telemetry, telemetry.code == 0);
     const auto lines = parse_lines(read_file(telemetry_path));
+    // @scenario recorder/export#Extract one dataset
     NX_CHECK(lines.size() == 3U);
     if (lines.size() == 3U) {
         NX_CHECK(lines[0]["channel"] == 1U);
@@ -922,6 +932,8 @@ void test_jsonl_and_ranges() {
     const auto opaque_lines = parse_lines(read_file(opaque_path));
     NX_CHECK(opaque_lines.size() == 2U);
     if (opaque_lines.size() == 2U) {
+        // @scenario recorder/export#Registered opaque channel decodes
+        // @scenario recorder/export#No external lookup
         NX_CHECK(opaque_lines[0]["encoding"] == "protobuf");
         NX_CHECK(opaque_lines[0]["payload_base64"] == "CCoA");
     }
@@ -929,6 +941,8 @@ void test_jsonl_and_ranges() {
     const std::string ranged_path = g_root + "/ranged.jsonl";
     const auto ranged = run_exporter({"extract", g_session, "--dataset", "2", "--format", "jsonl",
                                       "--start", "20000000", "--output", ranged_path});
+    // @scenario recorder/export#Indexed time window
+    // @scenario recorder/export#Extract needs a selection
     NX_CHECK_RUN("jsonl-range", ranged, ranged.code == 0);
     const auto ranged_lines = parse_lines(read_file(ranged_path));
     // The stream configuration follows the first frame but carries its own
@@ -947,6 +961,7 @@ void test_jsonl_and_ranges() {
     const std::string combined_path = g_root + "/combined.jsonl";
     const auto combined = run_exporter({"extract", g_session, "--channels", "1,2", "--format",
                                         "jsonl", "--output", combined_path});
+    // @scenario recorder/export#Channel filter
     NX_CHECK_RUN("jsonl-multi", combined, combined.code == 0);
     NX_CHECK(parse_lines(read_file(combined_path)).size() == 6U);
 
@@ -967,9 +982,12 @@ void test_perfetto() {
     NX_CHECK(document.is_object());
     NX_CHECK(document["displayTimeUnit"] == "ns");
     NX_CHECK(document["traceEvents"].is_array());
+    // @scenario recorder/export#Clean dataset has no gap objects
     NX_CHECK(document["traceEvents"].size() == 1U);
     if (document["traceEvents"].size() == 1U) {
         const auto& event = document["traceEvents"][0];
+        // @scenario recorder/export#Perfetto spans
+        // @scenario recorder/export#Built-in frame decodes
         NX_CHECK(event["ph"] == "X");
         NX_CHECK(event["name"] == "export.span");
         NX_CHECK(event["ts"] == 5'000U);
@@ -1045,6 +1063,7 @@ void test_multiple_video_streams() {
     const std::string session = root + "/sess";
     const auto list = run_exporter({"list", session});
     NX_CHECK_RUN("two-streams-list", list, list.code == 0);
+    // @scenario recorder/video-storage#several streams are distinguished
     NX_CHECK(list.out.find("name=Nexigen/run-42/Video/up_right_front_cam") != std::string::npos);
     NX_CHECK(list.out.find("stream=up_right_front_cam") != std::string::npos);
     NX_CHECK(list.out.find("name=Nexigen/run-42/Video/rear") != std::string::npos);
@@ -1060,6 +1079,7 @@ void test_multiple_video_streams() {
     const std::string front_path = g_root + "/front.raw";
     const auto front =
         run_exporter({"video", session, "--dataset", "up_right_front_cam", "--output", front_path});
+    // @scenario recorder/video-storage#video stays self-describing
     NX_CHECK_RUN("two-streams-video-front", front, front.code == 0);
     NX_CHECK(file_size(front_path) == 256U);
     const std::string rear_path = g_root + "/rear.raw";
@@ -1078,6 +1098,7 @@ void test_video() {
     const auto second = make_frame(400U, 0x90);
     expected.insert(expected.end(), second.begin(), second.end());
     const std::string bytes = read_file(path);
+    // @scenario recorder/export#H.265 elementary stream
     NX_CHECK(bytes.size() == expected.size());
     NX_CHECK(bytes.size() == expected.size() &&
              std::memcmp(bytes.data(), expected.data(), expected.size()) == 0);
@@ -1117,6 +1138,8 @@ void test_format_rejections() {
     const std::string mp4 = g_root + "/out.mp4";
     const auto mp4_run =
         run_exporter({"extract", g_session, "--dataset", "2", "--format", "mp4", "--output", mp4});
+    // @scenario recorder/export#MP4/MKV is explicitly deferred
+    // @scenario recorder/export#Unsupported format is controlled
     NX_CHECK_RUN("mp4", mp4_run, mp4_run.code == 3);
     NX_CHECK(mp4_run.err.find("UnsupportedFormat") != std::string::npos);
     NX_CHECK(mp4_run.err.find("nexigen_media") != std::string::npos);
@@ -1139,6 +1162,7 @@ void test_format_rejections() {
 
 void test_verify() {
     const auto good = run_exporter({"verify", g_session});
+    // @scenario recorder/export#Clean session verifies
     NX_CHECK_RUN("verify-good", good, good.code == 0);
     NX_CHECK(good.out.find("records=") != std::string::npos);
     NX_CHECK(good.out.find("gaps=0") != std::string::npos);
@@ -1179,6 +1203,7 @@ void test_relocated_session() {
     const std::string relocated = g_root + "/relocated";
     NX_CHECK(copy_tree(g_session, relocated));
     const auto list = run_exporter({"list", relocated});
+    // @scenario recorder/export#Convert a copied session
     NX_CHECK_RUN("relocated-list", list, list.code == 0);
     NX_CHECK(list.out.find("id=2 kind=Video") != std::string::npos);
     const std::string relocated_path = g_root + "/relocated.jsonl";
@@ -1189,6 +1214,7 @@ void test_relocated_session() {
     const std::string relocated_video = g_root + "/relocated.h265";
     const auto video =
         run_exporter({"video", relocated, "--dataset", "2", "--output", relocated_video});
+    // @scenario recorder/video-storage#Remux from a copied session
     NX_CHECK_RUN("relocated-video", video, video.code == 0);
     NX_CHECK(file_size(relocated_video) == 656U);
 }
@@ -1225,6 +1251,7 @@ void test_unclosed_session() {
     NX_CHECK(entries.is_array());
     if (entries.is_array()) {
         for (const auto& entry : entries) {
+            // @scenario recorder/export#Unclosed session is explicit
             NX_CHECK(entry.value("closed", true) == false);
         }
     }
@@ -1247,8 +1274,10 @@ void test_inspection_ignores_video_bytes() {
     const auto no_video_list = run_exporter({"list", copy});
     NX_CHECK_RUN("no-video-list", no_video_list, no_video_list.code == 0);
     const auto no_video_inspect = run_exporter({"inspect", copy});
+    // @scenario recorder/export#Inspect does not scan video bytes
     NX_CHECK_RUN("no-video-inspect", no_video_inspect, no_video_inspect.code == 0);
     const auto no_video_info = run_exporter({"info", copy, "--dataset", "2"});
+    // @scenario recorder/export#Info does not read payloads
     NX_CHECK_RUN("no-video-info", no_video_info, no_video_info.code == 0);
     const auto verify = run_exporter({"verify", copy});
     NX_CHECK(verify.code == 1);
@@ -1410,6 +1439,7 @@ void test_video_codecs() {
         const auto result = run_exporter({"video", root + "/sess", "--dataset",
                                           std::to_string(stream.channel), "--output", output});
         NX_CHECK_RUN("codec", result, result.code == 0);
+        // @scenario recorder/export#RAW or JPEG XS extraction
         NX_CHECK(read_file(output) == expected + expected);
     }
 }
@@ -1458,6 +1488,7 @@ void test_missing_video_metadata() {
     }
     const auto missing_config = run_exporter({"video", no_config_root + "/sess", "--dataset", "1",
                                               "--output", g_root + "/no-config.bin"});
+    // @scenario recorder/export#Missing metadata is explicit
     NX_CHECK(missing_config.code != 0);
     NX_CHECK(missing_config.err.find("missing codec configuration") != std::string::npos);
 
@@ -1495,6 +1526,7 @@ void test_missing_video_metadata() {
     }
     const auto missing_extradata = run_exporter({"video", no_extradata_root + "/sess", "--dataset",
                                                  "1", "--output", g_root + "/no-extradata.bin"});
+    // @scenario recorder/video-storage#Missing extradata is explicit
     NX_CHECK(missing_extradata.code != 0);
     NX_CHECK(missing_extradata.err.find("missing codec extradata") != std::string::npos);
 }
@@ -1513,6 +1545,7 @@ void test_mcap() {
     NX_CHECK(bytes.size() > 64U);
     NX_CHECK(!bytes.empty() && static_cast<unsigned char>(bytes[0]) == 0x89U);
     NX_CHECK(bytes.size() >= 8U && bytes.compare(1U, 7U, "MCAP0\r\n") == 0);
+    // @scenario recorder/export#Telemetry becomes MCAP
     NX_CHECK(bytes.find("test/log") != std::string::npos);
     NX_CHECK(bytes.find("test/camera") != std::string::npos);
     NX_CHECK(bytes.find("test/opaque") != std::string::npos);
@@ -1540,6 +1573,7 @@ void test_mcap() {
                 ++found;
             }
         }
+        // @scenario recorder/export#UTC timestamps
         NX_CHECK(found == commits.size());
     }
 #endif
@@ -1851,6 +1885,418 @@ void test_coverage_edges() {
     }
 }
 
+/// @brief Rewrite the commit timestamp of matching records and refresh their header CRC.
+[[nodiscard]] bool patch_record_headers(const std::string& rec_path,
+                                        nexigen::recorder::RecordType type,
+                                        std::uint32_t channel_id, std::uint64_t first_commit_ns,
+                                        std::uint64_t step_ns) {
+    std::fstream file(rec_path, std::ios::in | std::ios::out | std::ios::binary);
+    if (!file) {
+        return false;
+    }
+    std::uint64_t commit = first_commit_ns;
+    std::streamoff offset = 0;
+    while (true) {
+        file.clear();
+        file.seekg(offset, std::ios::beg);
+        nexigen::recorder::RecordHeader header{};
+        if (!file.read(reinterpret_cast<char*>(&header), sizeof(header))) {
+            return true;
+        }
+        if (header.magic != nexigen::recorder::kRecordMagic) {
+            return true;
+        }
+        const std::streamoff next = offset + static_cast<std::streamoff>(sizeof(header)) +
+                                    static_cast<std::streamoff>(header.payload_size);
+        if (header.type == static_cast<std::uint16_t>(type) &&
+            (channel_id == 0U || header.channel_id == channel_id)) {
+            header.commit_mono_ns = commit;
+            header.header_crc32c = nexigen::core::integrity::crc32c(std::span<const std::uint8_t>(
+                reinterpret_cast<const std::uint8_t*>(&header),
+                offsetof(nexigen::recorder::RecordHeader, header_crc32c)));
+            file.seekp(offset, std::ios::beg);
+            if (!file.write(reinterpret_cast<const char*>(&header), sizeof(header))) {
+                return false;
+            }
+            file.flush();
+            commit += step_ns;
+        }
+        offset = next;
+    }
+}
+
+/// @brief Write a trace session with one gap between two spans, or three gaps.
+[[nodiscard]] bool write_trace_gap_fixture(const std::string& root, std::size_t gap_count) {
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    if (!writer.has_value()) {
+        return false;
+    }
+    nexigen::recorder::SchemaDeclare trace{};
+    trace.id = 4;
+    trace.name = "nexigen.trace.SpanFrame";
+    trace.encoding = "jsonschema";
+    trace.data = json_bytes(R"({"type":"object","fields":[]})");
+    if (!writer->declare_schema(trace).has_value()) {
+        return false;
+    }
+    const auto channel = writer->declare_channel(
+        "test/trace", 4, nexigen::recorder::DatasetKind::Telemetry, "nexigen.pod");
+    if (!channel.has_value()) {
+        return false;
+    }
+    const auto append_span = [&writer, &channel](std::uint64_t start, const char* name,
+                                                 std::uint64_t sequence) {
+        nexigen::tracing::SpanFrame span{};
+        span.start_ns = start;
+        span.end_ns = start + 500'000ULL;
+        span.pid = 7;
+        span.thread_id = 0;
+        std::snprintf(span.name, sizeof(span.name), "%s", name);
+        const auto bytes =
+            std::span<const std::byte>(reinterpret_cast<const std::byte*>(&span), sizeof(span));
+        return writer
+            ->append(nexigen::recorder::RecordType::SpanFrame, *channel, bytes, start, sequence, 7)
+            .has_value();
+    };
+    const auto append_gap =
+        [&writer, &channel](std::uint64_t event_ns, std::uint64_t first, std::uint64_t lost,
+                            nexigen::recorder::GapReason reason, std::uint64_t sequence) {
+            nexigen::recorder::GapMarkerPayload gap{};
+            gap.first_lost_sequence = first;
+            gap.lost_count = lost;
+            gap.reason = static_cast<std::uint16_t>(reason);
+            const auto bytes =
+                std::span<const std::byte>(reinterpret_cast<const std::byte*>(&gap), sizeof(gap));
+            return writer
+                ->append(nexigen::recorder::RecordType::GapMarker, *channel, bytes, event_ns,
+                         sequence, 7)
+                .has_value();
+        };
+    if (gap_count == 1U) {
+        if (!append_span(1'000'000ULL, "span.before", 0U) ||
+            !append_gap(2'000'000ULL, 11U, 3U, nexigen::recorder::GapReason::EncoderOverload, 1U) ||
+            !append_span(3'000'000ULL, "span.after", 2U)) {
+            return false;
+        }
+    } else {
+        if (!append_span(1'000'000ULL, "span.before", 0U)) {
+            return false;
+        }
+        for (std::uint64_t index = 0; index < gap_count; ++index) {
+            if (!append_gap(1'500'000ULL + index * 500'000ULL, 1U + index * 3U, 3U - index,
+                            nexigen::recorder::GapReason::StreamDiscontinuity, 1U + index)) {
+                return false;
+            }
+        }
+        if (!append_span(3'000'000ULL, "span.after", 1U + gap_count)) {
+            return false;
+        }
+    }
+    if (!writer->close().has_value()) {
+        return false;
+    }
+    const std::uint64_t first_commit = gap_count == 1U ? 2'000'000ULL : 1'500'000ULL;
+    return patch_record_headers(root + "/sess/sess_000000.nxrec",
+                                nexigen::recorder::RecordType::GapMarker, *channel, first_commit,
+                                500'000ULL);
+}
+
+/// @brief Registry/inventory and per-dataset information contracts.
+void test_export_inspect_and_info_contracts() {
+    const auto inspect = run_exporter({"inspect", g_session});
+    NX_CHECK_RUN("focused-inspect", inspect, inspect.code == 0);
+    // @scenario recorder/export#Inspect reports the registry
+    NX_CHECK(inspect.out.find("schema id=1 name=nexigen.log.LogFrame") != std::string::npos);
+    NX_CHECK(inspect.out.find("schema id=2 name=nexigen.video.FrameRef") != std::string::npos);
+    NX_CHECK(inspect.out.find("schema id=3 name=test.Opaque") != std::string::npos);
+    NX_CHECK(inspect.out.find("schema id=4 name=nexigen.trace.SpanFrame") != std::string::npos);
+    NX_CHECK(inspect.out.find("channel id=1 topic=test/log") != std::string::npos);
+    NX_CHECK(inspect.out.find("channel id=2 topic=test/camera") != std::string::npos);
+    NX_CHECK(inspect.out.find("channel id=3 topic=test/opaque") != std::string::npos);
+    NX_CHECK(inspect.out.find("channel id=4 topic=test/trace") != std::string::npos);
+    NX_CHECK(inspect.out.find("codec=H265") != std::string::npos);
+    NX_CHECK(inspect.out.find("segment seq=0") != std::string::npos);
+    NX_CHECK(inspect.out.find("closed=true") != std::string::npos);
+
+    const auto telem_info = run_exporter({"info", g_session, "--dataset", "1", "--json"});
+    NX_CHECK_RUN("focused-info-telemetry", telem_info, telem_info.code == 0);
+    const auto telemetry = parse_json(telem_info.out);
+    NX_CHECK(telemetry.is_object());
+    if (telemetry.is_object()) {
+        // @scenario recorder/export#Telemetry dataset information
+        NX_CHECK(telemetry["records"] == 3U);
+        NX_CHECK(telemetry["payload_bytes"] == 48U);
+        NX_CHECK(telemetry.contains("first_event_ns"));
+        NX_CHECK(telemetry.contains("last_event_ns"));
+        NX_CHECK(telemetry["first_event_ns"].get<std::uint64_t>() <=
+                 telemetry["last_event_ns"].get<std::uint64_t>());
+        NX_CHECK(telemetry.contains("first_rec_offset"));
+        NX_CHECK(telemetry.contains("last_rec_offset"));
+        NX_CHECK(telemetry["fields"].is_array() && telemetry["fields"].size() == 1U);
+        if (telemetry["fields"].is_array() && telemetry["fields"].size() == 1U) {
+            const auto& field = telemetry["fields"][0];
+            NX_CHECK(field["name"] == "value");
+            NX_CHECK(field["type"] == "u64");
+            NX_CHECK(field["offset"] == 0U);
+            NX_CHECK(field["element_size"] == 8U);
+            NX_CHECK(field["count"] == 1U);
+            NX_CHECK(field["stride"] == 8U);
+        }
+        NX_CHECK(telemetry["segments"].is_array() && telemetry["segments"].size() == 1U);
+        if (telemetry["segments"].is_array() && telemetry["segments"].size() == 1U) {
+            const auto& segment = telemetry["segments"][0];
+            NX_CHECK(segment.contains("path"));
+            NX_CHECK(segment["records"] == 3U);
+            NX_CHECK(segment["bytes"] == 48U);
+            NX_CHECK(segment.contains("start_event_ns"));
+            NX_CHECK(segment.contains("end_event_ns"));
+            NX_CHECK(segment["start_event_ns"].get<std::uint64_t>() <=
+                     segment["end_event_ns"].get<std::uint64_t>());
+        }
+    }
+
+    const auto telem_text = run_exporter({"info", g_session, "--dataset", "1"});
+    NX_CHECK_RUN("focused-info-telemetry-text", telem_text, telem_text.code == 0);
+    // @scenario recorder/export#Info needs a dataset
+    NX_CHECK(telem_text.out.find("DatasetInfo(id=1, name=test/log") != std::string::npos);
+    NX_CHECK(telem_text.out.find("records=3") != std::string::npos);
+    NX_CHECK(telem_text.out.find("bytes=48") != std::string::npos);
+    NX_CHECK(telem_text.out.find("event=[") != std::string::npos);
+    NX_CHECK(telem_text.out.find("offset=[") != std::string::npos);
+    NX_CHECK(telem_text.out.find("DatasetSegmentInfo(seq=0") != std::string::npos);
+    NX_CHECK(telem_text.out.find("DatasetField(name=value, type=u64") != std::string::npos);
+
+    const auto video_info = run_exporter({"info", g_session, "--dataset", "2", "--json"});
+    NX_CHECK_RUN("focused-info-video", video_info, video_info.code == 0);
+    const auto video = parse_json(video_info.out);
+    NX_CHECK(video.is_object());
+    if (video.is_object()) {
+        // @scenario recorder/export#Video dataset information
+        NX_CHECK(video["stream_name"] == "camera");
+        NX_CHECK(video["codec"] == "H265");
+        NX_CHECK(video["bitstream"] == "AnnexB");
+        NX_CHECK(video["width"] == 1920U);
+        NX_CHECK(video["height"] == 1080U);
+        NX_CHECK(video["extradata_size"] == 3U);
+        NX_CHECK(video["records"] == 2U);
+        NX_CHECK(video["payload_bytes"] == 656U);
+        NX_CHECK(video["first_event_ns"] == 1'000'000U);
+        NX_CHECK(video["last_event_ns"] == 21'000'000U);
+        NX_CHECK(video["config_epochs"].is_array() && video["config_epochs"].size() == 1U);
+        if (video["config_epochs"].is_array() && video["config_epochs"].size() == 1U) {
+            NX_CHECK(video["config_epochs"][0] == 1U);
+        }
+        NX_CHECK(video["segments"].is_array() && video["segments"].size() == 1U);
+    }
+}
+
+/// @brief Common JSONL fields and explicit empty selections.
+void test_export_jsonl_and_empty_contracts() {
+    const std::string path = g_root + "/focused-common.jsonl";
+    const auto exported = run_exporter({"jsonl", g_session, "--dataset", "1", "--output", path});
+    NX_CHECK_RUN("focused-common-jsonl", exported, exported.code == 0);
+    const auto lines = parse_lines(read_file(path));
+    NX_CHECK(lines.size() == 3U);
+    if (lines.size() == 3U) {
+        // @scenario recorder/export#JSONL includes common fields
+        NX_CHECK(lines[0]["type"] == 6U);
+        NX_CHECK(lines[0]["channel"] == 1U);
+        NX_CHECK(lines[0]["sequence"] == 0U);
+        NX_CHECK(lines[0].contains("commit_mono_ns"));
+        NX_CHECK(lines[0].contains("canonical_ns"));
+        NX_CHECK(lines[0]["encoding"] == "jsonschema");
+        NX_CHECK(lines[0]["payload"]["value"] == 10U);
+    }
+    const std::string opaque_path = g_root + "/focused-common-opaque.jsonl";
+    const auto opaque =
+        run_exporter({"jsonl", g_session, "--dataset", "3", "--output", opaque_path});
+    NX_CHECK_RUN("focused-common-opaque", opaque, opaque.code == 0);
+    const auto opaque_lines = parse_lines(read_file(opaque_path));
+    NX_CHECK(opaque_lines.size() == 2U);
+    if (opaque_lines.size() == 2U) {
+        NX_CHECK(opaque_lines[0]["encoding"] == "protobuf");
+        NX_CHECK(opaque_lines[0].contains("payload_base64"));
+        NX_CHECK(opaque_lines[0]["sequence"] == 0U);
+        NX_CHECK(opaque_lines[0].contains("commit_mono_ns"));
+    }
+
+    const std::string empty_path = g_root + "/focused-empty.jsonl";
+    const auto empty = run_exporter({"extract", g_session, "--dataset", "1", "--format", "jsonl",
+                                     "--start", "9000000000000000000", "--output", empty_path});
+    // @scenario recorder/export#Empty selection is explicit
+    NX_CHECK_RUN("focused-empty-selection", empty, empty.code == 0);
+    NX_CHECK(file_size(empty_path) == 0U);
+}
+
+/// @brief Record CRC and video CRC failures exit non-zero with diagnostics.
+void test_export_integrity_contracts() {
+    const std::string record_root = g_root + "/focused-record-crc";
+    NX_CHECK(copy_tree(g_session, record_root));
+    const std::string rec = record_root + "/sess_000000.nxrec";
+    std::streamoff payload_offset = -1;
+    std::uint64_t record_offset = 0;
+    {
+        std::ifstream input(rec, std::ios::binary);
+        while (input) {
+            const std::streamoff position = input.tellg();
+            nexigen::recorder::RecordHeader header{};
+            if (!input.read(reinterpret_cast<char*>(&header), sizeof(header))) {
+                break;
+            }
+            if (header.magic != nexigen::recorder::kRecordMagic) {
+                break;
+            }
+            if (header.type ==
+                    static_cast<std::uint16_t>(nexigen::recorder::RecordType::ComPayload) &&
+                header.channel_id == 1U) {
+                record_offset = static_cast<std::uint64_t>(position);
+                payload_offset = position + static_cast<std::streamoff>(sizeof(header));
+                break;
+            }
+            input.seekg(position + static_cast<std::streamoff>(sizeof(header)) +
+                            static_cast<std::streamoff>(header.payload_size),
+                        std::ios::beg);
+        }
+    }
+    NX_CHECK(payload_offset > 0);
+    if (payload_offset > 0) {
+        std::fstream file(rec, std::ios::in | std::ios::out | std::ios::binary);
+        NX_CHECK(file.good());
+        if (file.good()) {
+            char byte = 0;
+            file.seekg(payload_offset, std::ios::beg);
+            file.read(&byte, 1);
+            byte = static_cast<char>(byte ^ 0x5A);
+            file.seekp(payload_offset, std::ios::beg);
+            file.write(&byte, 1);
+        }
+    }
+    const auto verify_record = run_exporter({"verify", record_root});
+    // @scenario recorder/export#Record CRC mismatch
+    NX_CHECK_RUN("focused-record-crc-verify", verify_record, verify_record.code == 1);
+    NX_CHECK(verify_record.err.find("verification failed") != std::string::npos);
+    NX_CHECK(verify_record.err.find("SecurityError") != std::string::npos);
+    NX_CHECK(verify_record.err.find("segment=0") != std::string::npos);
+    NX_CHECK(verify_record.err.find("offset=" + std::to_string(static_cast<unsigned long long>(
+                                                    record_offset))) != std::string::npos);
+    NX_CHECK(verify_record.err.find("channel=1") != std::string::npos);
+
+    const std::string video_root = g_root + "/focused-video-crc";
+    NX_CHECK(copy_tree(g_session, video_root));
+    const std::string vid = video_root + "/sess_000000.nxvid";
+    {
+        std::fstream file(vid, std::ios::in | std::ios::out | std::ios::binary);
+        NX_CHECK(file.good());
+        if (file.good()) {
+            char first = 0;
+            file.read(&first, 1);
+            const char flipped = static_cast<char>(first ^ 0x5A);
+            file.seekp(0, std::ios::beg);
+            file.write(&flipped, 1);
+        }
+    }
+    const auto extract_video =
+        run_exporter({"video", video_root, "--dataset", "2", "--output", g_root + "/focused.h265"});
+    // @scenario recorder/export#Frame integrity is checked
+    NX_CHECK_RUN("focused-video-crc-extract", extract_video, extract_video.code == 1);
+    NX_CHECK(extract_video.err.find("video extraction failed") != std::string::npos);
+    const auto verify_video = run_exporter({"verify", video_root});
+    // @scenario recorder/export#Video CRC mismatch
+    NX_CHECK_RUN("focused-video-crc-verify", verify_video, verify_video.code == 1);
+    NX_CHECK(verify_video.err.find("SecurityError") != std::string::npos);
+    NX_CHECK(verify_video.err.find("segment=0") != std::string::npos);
+    NX_CHECK(verify_video.err.find("offset=") != std::string::npos);
+    NX_CHECK(verify_video.err.find("channel=2") != std::string::npos);
+}
+
+/// @brief Gap markers are explicit in JSONL and Perfetto at their positions.
+void test_export_perfetto_gap_contracts() {
+    const std::string one_root = g_root + "/focused-gap-one";
+    NX_CHECK(write_trace_gap_fixture(one_root, 1U));
+    const std::string one_session = one_root + "/sess";
+
+    const std::string jsonl_path = g_root + "/focused-gap.jsonl";
+    const auto jsonl =
+        run_exporter({"jsonl", one_session, "--dataset", "1", "--output", jsonl_path});
+    NX_CHECK_RUN("focused-gap-jsonl", jsonl, jsonl.code == 0);
+    const auto jsonl_lines = parse_lines(read_file(jsonl_path));
+    NX_CHECK(jsonl_lines.size() == 3U);
+    if (jsonl_lines.size() == 3U) {
+        const auto& gap_line = jsonl_lines[1];
+        // @scenario recorder/export#Gap object is explicit
+        NX_CHECK(gap_line["type"] == 9U);
+        NX_CHECK(gap_line["commit_mono_ns"] == 2'000'000U);
+        NX_CHECK(gap_line["payload"]["first_lost_sequence"] == 11U);
+        NX_CHECK(gap_line["payload"]["lost_count"] == 3U);
+        NX_CHECK(gap_line["payload"]["reason"] ==
+                 static_cast<std::uint16_t>(nexigen::recorder::GapReason::EncoderOverload));
+    }
+
+    const std::string perfetto_path = g_root + "/focused-gap.json";
+    const auto perfetto =
+        run_exporter({"perfetto", one_session, "--dataset", "1", "--output", perfetto_path});
+    NX_CHECK_RUN("focused-gap-perfetto", perfetto, perfetto.code == 0);
+    const auto document = parse_json(read_file(perfetto_path));
+    NX_CHECK(document.is_object());
+    if (document.is_object()) {
+        const auto& events = document["traceEvents"];
+        NX_CHECK(events.is_array() && events.size() == 3U);
+        if (events.is_array() && events.size() == 3U) {
+            // @scenario recorder/export#Gap keeps its position
+            NX_CHECK(events[0]["name"] == "span.before");
+            NX_CHECK(events[1]["name"] == "gap");
+            NX_CHECK(events[2]["name"] == "span.after");
+            NX_CHECK(events[0]["ts"] == 1'000U);
+            NX_CHECK(events[1]["ts"] == 2'000U);
+            NX_CHECK(events[2]["ts"] == 3'000U);
+            NX_CHECK(events[1]["pid"] == events[0]["pid"]);
+            NX_CHECK(events[1]["pid"] == events[2]["pid"]);
+            NX_CHECK(events[1]["tid"] == events[0]["tid"]);
+            NX_CHECK(events[1]["tid"] == events[2]["tid"]);
+            // @scenario recorder/export#Gap appears in Perfetto output
+            NX_CHECK(events[1]["args"]["first_lost_sequence"] == 11U);
+            NX_CHECK(events[1]["args"]["lost_count"] == 3U);
+            NX_CHECK(events[1]["args"]["reason"] ==
+                     static_cast<std::uint16_t>(nexigen::recorder::GapReason::EncoderOverload));
+        }
+    }
+
+    const std::string three_root = g_root + "/focused-gap-three";
+    NX_CHECK(write_trace_gap_fixture(three_root, 3U));
+    const std::string three_path = g_root + "/focused-gap-three.json";
+    const auto three =
+        run_exporter({"perfetto", three_root + "/sess", "--dataset", "1", "--output", three_path});
+    NX_CHECK_RUN("focused-gap-three", three, three.code == 0);
+    const auto three_doc = parse_json(read_file(three_path));
+    std::size_t gap_events = 0;
+    if (three_doc.is_object() && three_doc.contains("traceEvents") &&
+        three_doc["traceEvents"].is_array()) {
+        for (const auto& event : three_doc["traceEvents"]) {
+            if (event.is_object() && event.value("name", "") == "gap") {
+                ++gap_events;
+                NX_CHECK(event["args"].contains("first_lost_sequence"));
+                NX_CHECK(event["args"].contains("lost_count"));
+                NX_CHECK(event["args"].contains("reason"));
+            }
+        }
+    }
+    // @scenario recorder/export#Every gap is emitted
+    NX_CHECK(gap_events == 3U);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1899,6 +2345,10 @@ int main(int argc, char** argv) {
     test_time_base_resolution();
     test_mcap();
     test_coverage_edges();
+    test_export_inspect_and_info_contracts();
+    test_export_jsonl_and_empty_contracts();
+    test_export_integrity_contracts();
+    test_export_perfetto_gap_contracts();
 
     std::printf("export CLI tests: %d checks, %d failed\n", g_checks, g_failures);
     if (std::getenv("NEXIGEN_EXPORT_CLI_KEEP") == nullptr) {

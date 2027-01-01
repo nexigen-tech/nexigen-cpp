@@ -3,6 +3,7 @@
 #include <chrono>
 #include <array>
 #include <cstdio>
+#include <mutex>
 #include <filesystem>
 #include <fstream>
 #include <format>
@@ -220,12 +221,14 @@ void test_packet_rejection() {
     error_packet.messages[0].kind = wire::CanMessageKind::Error;
     error_packet.messages[0].dlc = 0U;
     // @scenario hw/can/transport#Error frame cannot be transmitted
+    // @scenario hw/can/virtual-bus#Error frame cannot be transmitted
     check(!transmitter.enqueue_batch("can0", error_packet).has_value(), "error packet rejected");
 
     wire::CanMessageBatch fd_packet = make_packet(1U, 2U);
     fd_packet.messages[0].kind = wire::CanMessageKind::FdData;
     const auto fd_result = transmitter.enqueue_batch("can0", fd_packet);
     // @scenario hw/can/transport#FD is rejected on a classic channel
+    // @scenario hw/can/virtual-bus#Classic channel rejects FD
     check(!fd_result.has_value() &&
               fd_result.error() == nexigen::core::ErrorCode::UnsupportedFormat,
           "fd packet rejected on classic channel");
@@ -390,6 +393,7 @@ void test_virtual_driver_contract() {
                     check(wait_for([&] { return sink.last.can_id == 0x777U; }),
                           "virtual sentinel delivered");
                     // @scenario hw/can/transport#Mismatched channel is rejected
+                    // @scenario hw/can/virtual-bus#Channel mismatch is rejected
                     check(sink.count == before_wrong + 1,
                           "virtual receiver drops mismatched channel packet");
                     wire::CanMessageBatch gap = batch;
@@ -427,6 +431,8 @@ void test_virtual_driver_attach_limit() {
     }
     check(failed, "virtual open hits consumer capacity");
 }
+
+#include "can_bridge_batch_test.hpp"
 
 #endif
 
@@ -796,6 +802,7 @@ void test_virtual_loss_accounting_source() {
                              std::istreambuf_iterator<char>());
     // @scenario hw/can/transport#Lost packet reports message count
     // @scenario hw/can/bus#Logical sequence exposes lost messages
+    // @scenario hw/can/virtual-bus#Lost batch yields a message gap
     check(source.find("lost_messages.fetch_add(batch.first_sequence - **expected") !=
               std::string::npos,
           "lost packet gap adds skipped message count");
@@ -854,7 +861,7 @@ void test_can_publisher_contract() {
     const std::uint64_t failed_before_flood = publisher.stats().failed;
     bool saw_buffer_full = false;
     wire::CanMessage flood = make_message(1U, 0x15U, 200U);
-    for (int index = 0; index < 20000; ++index) {
+    for (int index = 0; index < 200000; ++index) {
         const auto outcome = publisher.send(flood);
         if (!outcome.has_value() && outcome.error() == nexigen::core::ErrorCode::BufferFull) {
             saw_buffer_full = true;
@@ -1310,6 +1317,7 @@ int main() {
 #if !defined(NEXIGEN_BRIDGE_TSAN)
     test_virtual_driver_contract();
     test_virtual_driver_attach_limit();
+    test_virtual_driver_batch_endpoint();
 #endif
     test_can_publisher_contract();
     test_receiver_publication_streams();

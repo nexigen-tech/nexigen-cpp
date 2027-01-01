@@ -32,7 +32,7 @@ NOT name any module type beyond the `Event` supplied by the caller.
 ### Requirement: Lifecycle sink contract
 
 `core::concepts::LifecycleSink<S, Event>` SHALL extend the sink contract with
-`start() noexcept -> core::Status` and `stop() noexcept`, for consumers that own setup and teardown.
+`start() noexcept -> core::Status` and `stop() noexcept`, for consumers that own setup and teardown. `stop()` SHALL be `noexcept`; the concept does not constrain its return type, so a `noexcept` stop returning a status still satisfies it.
 
 #### Scenario: Lifecycle sink satisfies the stronger concept
 
@@ -41,8 +41,8 @@ NOT name any module type beyond the `Event` supplied by the caller.
 
 #### Scenario: Stop has no status
 
-- **WHEN** `stop()` returns a value or is not `noexcept`
-- **THEN** the lifecycle concept is false
+- **WHEN** `stop()` is not `noexcept`
+- **THEN** the lifecycle concept is false; a `noexcept` `stop()` that returns a status still satisfies the current concept
 
 ### Requirement: Shared sink binding
 

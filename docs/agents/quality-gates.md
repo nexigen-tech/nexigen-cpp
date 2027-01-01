@@ -70,9 +70,10 @@ the CCN budget.
 ## Scenario binding ratchet
 
 `python3 cmake/gen_scenario_map.py --root . --check` scans exact
-`@scenario <capability>#<Scenario: heading>` annotations under `tests/` and
-tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
-validates capability and scenario names against
+`@scenario <capability>#<Scenario: heading>` annotations under `tests/`,
+tool-local `tools/*/tests/`, and CMake-indexed tool-local test sources outside
+those roots (C++/C++ header `//`, shell/Python `#` comments), validates
+capability and scenario names against
 `openspec/specs/**/spec.md`, and validates `quality/traceability-risk.tsv`: one
 row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, with row and
 tier counts in the generated [Numeric quality summary](#numeric-quality-summary)
@@ -158,7 +159,12 @@ parses `tests/CMakeLists.txt`, `tools/CMakeLists.txt`,
 that target, `add_test` command-argument paths cover scripts, nested `bash -c`
 paths and negative-compile probes (unioning duplicate `if/else` `add_test`
 definitions), and shared `.hpp` test support headers resolve through the
-quoted-include closure of registered test executable sources.
+quoted-include closure of registered test executable sources. Tool-local test
+sources under `tools/` outside `tests/` and `tools/*/tests/` are scanned only
+when that index resolves them to at least one registered CTest owner through
+`add_executable` sources or `add_test` command paths; annotations in non-test
+or unregistered tool sources are not scanned or counted, while a scanned
+tool-local source with two or more owners fails closed naming the candidates.
 `quality/ci-evidence.tsv` maps a narrow `ci:<id>` class to a workflow, job and
 source path; `cmake/ci_evidence.py` validates the workflow file, its top-level
 job key and a step `run` text invoking the path in command position, and both
@@ -176,17 +182,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 250 |
-| `risk_tiers` | critical=103;standard=97;low=50 |
-| `traceability_bound_total` | 4 123 / 5 909 |
-| `traceability_share_pct` | 69.77 |
-| `traceability_floor_pct` | 69.77 |
-| `traceability_residual` | 1 786 |
-| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=47.07/47.08;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.27/68.27;logging=64.90/64.91;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=57.04/57.04/-/57.05;low=19.89/19.89/-/19.89 |
-| `scenario_map_rows` | 4 123 |
-| `scenario_map_unique_annotations` | 4 123 |
-| `scenario_headings_unique` | 5 909 |
+| `risk_rows` | 251 |
+| `risk_tiers` | critical=103;standard=98;low=50 |
+| `traceability_bound_total` | 4 803 / 5 931 |
+| `traceability_share_pct` | 80.98 |
+| `traceability_floor_pct` | 80.98 |
+| `traceability_residual` | 1 128 |
+| `module_floor_measured` | app=80.86/80.86;recorder=100.00/100.00;tracing=81.49/81.49;com=100.00/100.00;core=94.60/94.60;canopen=100.00/100.00;exec=100.00/100.00;metrics=80.20/80.20;logging=79.71/79.72;chrono=100.00/100.00;hw=68.91/68.92;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=88.28/88.28/-/88.28;low=20.03/20.03/-/20.04 |
+| `scenario_map_rows` | 4 803 |
+| `scenario_map_unique_annotations` | 4 803 |
+| `scenario_headings_unique` | 5 931 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -199,9 +205,10 @@ reason/ADR columns, no-write on invalid input, no-lower refusal and idempotent
 second run, per-capability and tier floor pass/fail, critical target
 requirement, standard/low target-100 rejection, dated-target expiry with
 `--today`, global/module floor-only targets below 100 %, unknown scopes,
-capability and scenario validation, tool-local/staged/provisional annotations,
-static owner resolution, branch/header ownership, optional risk ADR column and
-read-only no-write failures;
+scenario validation, tool-local/staged/provisional annotations (including
+CMake-indexed tool-local test sources, ambiguous-owner rejection and non-test
+tool-source exclusion), static owner resolution, branch/header ownership,
+optional risk ADR column and read-only no-write failures;
 `nexigen_traceability_risk_test`
 (`tests/quality/traceability_risk_test.py`) binds the risk-policy scenarios
 with fixture trees (registered in both Python CTest branches) including the
@@ -214,21 +221,30 @@ decrease rejected even with an ADR, removed rows rejected) and asserts
 stale-floor `--check` failure, `--update-floors` raising both registries,
 critical target/date preservation and no-write refusal,
 `nexigen_scenario_map_soundness_test`
-(`tests/quality/scenario_map_soundness_test.py`) covers the seven end-to-end
-soundness scenarios, and `nexigen_critical_scenario_traceability_test`
+(`tests/quality/scenario_map_soundness_test.py`) covers the end-to-end
+soundness scenarios (including registered tool-local test sources, ambiguous
+owners and non-test tool annotations),
+`nexigen_critical_scenario_traceability_test`
 (`tests/quality/critical_scenario_traceability_test.py`) proves the closed
 critical tier (103/103 critical capabilities at 100 %, 2 699/2 699 critical
 scenarios, zero unbound, all critical floors 100) and the fail-closed policy
-fixtures (ADR 0128). History of waves 1–6, risk policy, floor ratchet, stale
+fixtures (ADR 0128), and `nexigen_standard_scenario_traceability_test`
+(`tests/quality/standard_scenario_traceability_test.py`) proves the closed
+standard zero-floor tier (39/39 baseline capabilities at 100 %, 658/658
+scenarios, tool-local export owner closure and fail-closed scanner/floor
+fixtures; ADR 0142). History of waves 1–6, risk policy, floor ratchet, stale
 floor gate and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067,
 ADR 0069, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0091, ADR 0093 and
 ADR 0099, and [`docs/adr/README.md`](../adr/README.md).
 The critical tier is closed at 100 % (ADR 0128): all 103 critical
 capabilities are permanently locked at floor `100.0` and new critical
-capabilities must start fully bound. Remaining non-critical deferred waves
-include standard/low capabilities such as `logview/presentation` and
-`recorder/export` (with its scanner-root note); `canopen/observability` and
-`core/thread-management` are closed with the critical tier.
+capabilities must start fully bound. The baseline standard zero-floor
+capabilities are closed at 100 % (ADR 0142): all 39 capabilities bind all 658
+scenarios, the 39 risk rows record floor `100.0`, and the raised global,
+module, `tier:standard` and per-capability floors are locked without lowering.
+Remaining non-critical deferred waves include partially bound standard and
+low-tier capabilities such as `logview/presentation`; `canopen/observability`
+and `core/thread-management` are closed with the critical tier.
 
 ## Numeric quality summary
 

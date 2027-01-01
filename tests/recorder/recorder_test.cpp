@@ -62,6 +62,11 @@ int main() {
     test_large_video_frame();
     test_encoder_restart_not_gap();
     test_multi_segment_video_refs();
+    test_video_declarations_and_epochs();
+    test_video_reference_metadata_and_default_off();
+    test_video_name_roundtrip_and_hostile_json();
+    test_video_gap_payload_contract();
+    test_video_every_codec_tag_records();
     test_builtins_and_config();
     test_builtin_frame_descriptors();
     test_torn_every_byte();
@@ -75,6 +80,7 @@ int main() {
     test_time_sync_record();
     test_time_base_history();
     test_recorder_serialization_extended();
+    test_schema_codegen_contracts();
     test_config_loader_errors();
     test_session_writer_error_paths();
     test_session_reader_error_paths();

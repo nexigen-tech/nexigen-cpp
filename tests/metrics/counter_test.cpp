@@ -25,6 +25,7 @@ void test_counter() {
     (*counter)->inc();
     (*counter)->add(7);
     // @scenario metrics/counter-gauge#Readable counter read and snapshot
+    // @scenario metrics/metric-concepts#Readable read is accepted
     NX_CHECK((*counter)->read() == 9U);
     // Cumulative totals persist across reads.
     // @scenario metrics/counter-gauge#Cumulative totals persist

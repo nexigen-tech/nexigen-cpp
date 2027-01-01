@@ -266,6 +266,7 @@ cat > "$ARXML_MACHINE" <<EOF
 </MACHINE-MANIFEST>
 EOF
 # @scenario exec/app-suite#Matching machine starts
+# @scenario exec/manifest-accessor#CLI accepts either format
 "$BIN" start --config "$ARXML_MANIFEST" --machine "$ARXML_MACHINE" | grep -q "started:"
 "$BIN" status --config "$ARXML_MANIFEST" | grep -q "suite: running"
 [ -d "$ARXML_ART/cli-arxml/arxml_app/1/attempt-0001" ]

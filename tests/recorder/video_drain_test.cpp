@@ -85,6 +85,7 @@ void verify_video_session(const std::string& session, const nexigen::com::VideoF
     if (!state.reference.has_value()) {
         return;
     }
+    // @scenario recorder/video-storage#Reference preserves capture time
     NX_CHECK(state.reference->capture_mono_ns == header.capture_mono_ns);
     NX_CHECK(state.reference->source_sequence == header.source_sequence);
     NX_CHECK(state.reference->config_epoch == header.config_epoch);
@@ -93,11 +94,13 @@ void verify_video_session(const std::string& session, const nexigen::com::VideoF
     NX_CHECK(state.reference->codec == header.codec);
     NX_CHECK(state.reference->bitstream == header.bitstream);
     NX_CHECK(state.reference->stream_name_view() == "RecdVideo");
+    // @scenario recorder/video-storage#video transport is unchanged
     NX_CHECK(state.reference->vid_offset % nexigen::recorder::kVideoAlignment == 0U);
 
     const auto bytes = reader->read_video(*state.reference);
     NX_CHECK(bytes.has_value());
     if (bytes.has_value()) {
+        // @scenario recorder/video-storage#Frame bytes are preserved
         NX_CHECK(*bytes == bitstream);
     }
 
@@ -344,6 +347,7 @@ void test_video_drain_discovers_two_streams() {
                     NX_CHECK(dataset.records >= 1U);
                 }
             }
+            // @scenario recorder/video-storage#video lands in the run's session
             NX_CHECK(names.size() == 2U);
             NX_CHECK(std::find(names.begin(), names.end(), "up_right_front_cam") != names.end());
             NX_CHECK(std::find(names.begin(), names.end(), "rear") != names.end());

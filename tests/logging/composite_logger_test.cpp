@@ -420,6 +420,7 @@ void test_composite_diagnostics() {
         NX_CHECK(empty.startup_diagnostic().empty());
 
         static CompositeLogger<NullLogger> null{};
+        // @scenario logging/null-logger#Null member contributes nothing to a composite
         NX_CHECK(null.dropped().total() == 0U);
         NX_CHECK(null.pending() == 0U);
         NX_CHECK(null.skipped_records() == 0U);

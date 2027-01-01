@@ -257,3 +257,4 @@ decision for a topic before reading individual records.
 | [0139](0139-com-telemetry-neutral-names.md) | COM-neutral telemetry names — `Com*` clean break, `sinks.com` v2 dialect with retired-key rejection and frozen sink-config schema IDs | Accepted | Observability |
 | [0140](0140-bundle-iceoryx2-private-config.md) | Bundle iceoryx2 privately — installed self-contained COM backend, private archives/licenses, CMake 3.28 and remaining static-link trade-off | Accepted | Transport, hardware and COM |
 | [0141](0141-platform-support-and-build-profiles.md) | Platform support tiers and build profiles — Tier 1 Linux x86-64, Tier 2 Linux ARM64 experimental, Base/Full/Stub profiles and synchronized config map | Accepted | Platform support |
+| [0142](0142-standard-traceability-closure.md) | Standard traceability closure — 39 zero-floor capabilities / 658 scenarios bound, CMake-indexed tool-local scanner and raised standard floors | Accepted | Quality gates |

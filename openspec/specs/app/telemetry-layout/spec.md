@@ -8,7 +8,7 @@ Defines the run/instance identity a nexigen application receives from its enviro
 
 ### Requirement: Run identity is read from a fixed environment contract
 
-The system SHALL read run identity only from these environment variables: `NEXIGEN_RUN_ID`, `NEXIGEN_RUN_DIR`, `NEXIGEN_INSTANCE_ID`, and `NEXIGEN_INSTANCE_DIR`. Unset or empty variables SHALL leave the corresponding `RunIdentity` field empty; the loader MUST NOT consult the current directory, hostname, process id, or any other implicit source. The application name is not part of run identity and SHALL be supplied separately (see `app/settings`).
+The system SHALL read run identity only from these environment variables: `NEXIGEN_RUN_ID`, `NEXIGEN_EXEC_DIR`, `NEXIGEN_INSTANCE_ID`, and `NEXIGEN_INSTANCE_DIR`. Unset or empty variables SHALL leave the corresponding `RunIdentity` field empty; the loader MUST NOT consult the current directory, hostname, process id, or any other implicit source. The application name is not part of run identity and SHALL be supplied separately (see `app/settings`).
 
 #### Scenario: Complete environment populates every field
 
@@ -27,7 +27,7 @@ The system SHALL read run identity only from these environment variables: `NEXIG
 
 ### Requirement: Instance directory is derived when not supplied
 
-When `NEXIGEN_INSTANCE_DIR` is empty and `NEXIGEN_RUN_DIR`, `NEXIGEN_INSTANCE_ID`, and a supplied application name are all non-empty, the system SHALL derive the instance directory as `<run_dir>/<app_name>/<instance_id>`. An explicit `NEXIGEN_INSTANCE_DIR` SHALL take precedence over the derived value.
+`derive_instance_dir(run_dir, app_name, instance_id)` SHALL join `<run_dir>/<app_name>/<instance_id>` after trimming trailing `/` from `run_dir`. At launch, when `NEXIGEN_INSTANCE_DIR` is empty and `NEXIGEN_EXEC_DIR`, `NEXIGEN_INSTANCE_ID`, and the application name are non-empty, the system SHALL derive the instance directory; an explicit `NEXIGEN_INSTANCE_DIR` wins. `load_run_identity` SHALL leave `instance_dir` empty when `NEXIGEN_INSTANCE_DIR` is unset.
 
 #### Scenario: Derived instance directory
 
@@ -41,8 +41,8 @@ When `NEXIGEN_INSTANCE_DIR` is empty and `NEXIGEN_RUN_DIR`, `NEXIGEN_INSTANCE_ID
 
 #### Scenario: Incomplete inputs leave the directory empty
 
-- **WHEN** `NEXIGEN_RUN_DIR` or `NEXIGEN_INSTANCE_ID` or the application name is empty and no explicit instance directory is set
-- **THEN** the resolved instance directory remains empty
+- **WHEN** `NEXIGEN_EXEC_DIR` or `NEXIGEN_INSTANCE_ID` is empty and no explicit instance directory is set
+- **THEN** the loaded instance directory remains empty
 
 ### Requirement: Identity validation rejects unsafe values
 
@@ -70,7 +70,7 @@ The system SHALL validate a populated `RunIdentity`: a present run id or instanc
 
 ### Requirement: Sink paths resolve from settings, then instance identity
 
-The system SHALL resolve metrics, tracing, and chrono sink paths independently. For each signal, a non-empty explicit settings sink path SHALL win. Otherwise, when a validated instance directory is available, the resolver SHALL use `<instance_dir>/metrics.jsonl`, `<instance_dir>/traces.jsonl`, or `<instance_dir>/chrono.jsonl` respectively. Otherwise the resolved path SHALL be empty, meaning the helper does not configure that sink.
+The system SHALL resolve metrics and tracing sink paths independently. For each stream, a non-empty explicit settings sink path SHALL win. Otherwise, when a validated identity carries an instance directory, the resolver SHALL use `<instance_dir>/metrics.jsonl` or `<instance_dir>/traces.jsonl` respectively. Otherwise the resolved path SHALL be empty, meaning the helper does not configure that sink.
 
 #### Scenario: Explicit settings path wins
 
@@ -79,13 +79,13 @@ The system SHALL resolve metrics, tracing, and chrono sink paths independently. 
 
 #### Scenario: Instance fallback fills an absent path
 
-- **WHEN** no signal has an explicit path and the instance directory is `/tmp/run/controller/i42`
-- **THEN** the resolved paths are `/tmp/run/controller/i42/metrics.jsonl`, `/tmp/run/controller/i42/traces.jsonl`, and `/tmp/run/controller/i42/chrono.jsonl`
+- **WHEN** no stream has an explicit path and the instance directory is `/tmp/run/controller/i42`
+- **THEN** the resolved paths are `/tmp/run/controller/i42/metrics.jsonl` and `/tmp/run/controller/i42/traces.jsonl`
 
 #### Scenario: Signals resolve independently
 
-- **WHEN** tracing has an explicit path while metrics and chrono do not
-- **THEN** tracing keeps its explicit path and metrics and chrono use their instance fallbacks
+- **WHEN** tracing has an explicit path while metrics does not
+- **THEN** tracing keeps its explicit path and metrics uses its instance fallback
 
 #### Scenario: No identity and no explicit path yields empty paths
 
@@ -118,7 +118,7 @@ The system SHALL resolve metrics, tracing, and chrono sink paths independently. 
 #### Scenario: Telemetry paths round-trip through JSON
 
 - **WHEN** a populated `TelemetryPaths` passes through `to_json` then `from_json`
-- **THEN** the metrics, traces, and chrono paths equal their originals
+- **THEN** the metrics and traces paths equal their originals
 
 #### Scenario: Hostile JSON leaves identity unchanged
 

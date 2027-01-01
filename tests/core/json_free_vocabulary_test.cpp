@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace {
@@ -32,6 +33,17 @@ int g_failures = 0;
     } while (false)
 
 using nexigen::core::ErrorCode;
+using nexigen::core::LogLevel;
+
+constexpr std::array<LogLevel, 7> k_all_levels{{
+    LogLevel::Verbose,
+    LogLevel::Debug,
+    LogLevel::Info,
+    LogLevel::Warning,
+    LogLevel::Error,
+    LogLevel::Fatal,
+    LogLevel::Off,
+}};
 
 constexpr std::array<ErrorCode, 13> k_all_codes{{
     ErrorCode::Ok,
@@ -51,6 +63,7 @@ constexpr std::array<ErrorCode, 13> k_all_codes{{
 
 void test_umbrella_json_and_formatter() {
     NX_CHECK(std::format("{}", ErrorCode::BufferFull) == "BufferFull");
+    // @scenario core/json-declarations#The definitions are in the library
     for (const ErrorCode code : k_all_codes) {
         const nlohmann::json encoded = code;
         NX_CHECK(encoded.is_string());
@@ -59,6 +72,16 @@ void test_umbrella_json_and_formatter() {
         const nlohmann::json document = encoded;
         from_json(document, parsed);
         NX_CHECK(parsed == code);
+    }
+    // @scenario core/json-declarations#Round trip holds
+    for (const LogLevel level : k_all_levels) {
+        const nlohmann::json encoded = level;
+        NX_CHECK(encoded.is_string());
+        NX_CHECK(encoded.get<std::string>() == nexigen::core::to_string(level));
+        LogLevel parsed = LogLevel::Off;
+        const nlohmann::json document = encoded;
+        from_json(document, parsed);
+        NX_CHECK(parsed == level);
     }
 }
 
@@ -95,6 +118,17 @@ void test_enum_glue() {
         !nexigen::core::mandate::read_optional_enum(nlohmann::json{{"code", 7}}, "code", target));
     NX_CHECK(!nexigen::core::mandate::read_optional_enum(nlohmann::json{{"code", "Bogus"}}, "code",
                                                          target));
+
+    // @scenario core/json-declarations#Invalid input does not terminate
+    for (const nlohmann::json& hostile :
+         {nlohmann::json(7), nlohmann::json("Bogus"), nlohmann::json()}) {
+        ErrorCode code = ErrorCode::Conflict;
+        from_json(hostile, code);
+        NX_CHECK(code == ErrorCode::Conflict);
+        LogLevel level = LogLevel::Info;
+        from_json(hostile, level);
+        NX_CHECK(level == LogLevel::Info);
+    }
 }
 
 } // namespace

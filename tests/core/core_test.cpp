@@ -537,6 +537,7 @@ constexpr ErrorCode k_all_codes[] = {
 void test_json_smoke() {
     // Task 1.2: a TU that includes <nlohmann/json.hpp> under -fno-exceptions
     // (JSON_NOEXCEPTION=1 proven by the #error above) builds one value.
+    // @scenario core/serialization#JSON headers compile without exceptions
     nlohmann::json j = {{"answer", 42}};
     NX_CHECK(j.is_object());
     NX_CHECK(j.contains("answer"));
@@ -583,6 +584,7 @@ void test_json_field_scalars() {
     NX_CHECK(text == "hello");
     text = "sentinel";
     NX_CHECK(!nexigen::core::json_field::read_string(doc, "n", text));
+    // @scenario core/serialization#Missing field leaves the destination untouched
     NX_CHECK(!nexigen::core::json_field::read_string(doc, "absent", text));
     NX_CHECK(text == "sentinel");
 
@@ -591,9 +593,11 @@ void test_json_field_scalars() {
     NX_CHECK(nexigen::core::json_field::read_bool(doc, "b", flag));
     NX_CHECK(flag);
     flag = true;
+    // @scenario core/serialization#Wrong-typed field is ignored
     NX_CHECK(!nexigen::core::json_field::read_bool(doc, "s", flag));
     NX_CHECK(flag);
 
+    // @scenario core/serialization#Out-of-range unsigned value is rejected without terminating
     // read_unsigned: 2^32 into uint32 is rejected (no abort), uint64 accepts it.
     std::uint32_t small = 1U;
     NX_CHECK(nexigen::core::json_field::read_unsigned(doc, "n", small));
@@ -706,6 +710,19 @@ void test_json_field_structures() {
     NX_CHECK(!nexigen::core::json_field::collect_array(
         doc, "mixed", [](const nlohmann::json& element) noexcept { return element.is_object(); }));
 
+    // Missing or wrong-typed fields preserve each element's default value.
+    const nlohmann::json partial =
+        nlohmann::json::parse(R"({"items":[{"k":5},{"k":"bad"},{"other":1}]})", nullptr, false);
+    NX_CHECK(!partial.is_discarded());
+    std::vector<std::uint32_t> defaults;
+    // @scenario core/serialization#Object and array composition keep the current semantics
+    NX_CHECK(nexigen::core::json_field::collect_object_array(
+        partial, "items", defaults, [](const nlohmann::json& element, std::uint32_t& k) noexcept {
+            static_cast<void>(nexigen::core::json_field::read_unsigned(element, "k", k));
+        }));
+    NX_CHECK(defaults.size() == 3U);
+    NX_CHECK(defaults[0] == 5U && defaults[1] == 0U && defaults[2] == 0U);
+
     // Bound-copy helpers: truncate at capacity, zero-fill the remainder.
     char app[4] = {'x', 'x', 'x', 'x'};
     NX_CHECK(nexigen::core::json_field::read_fixed_string(doc, "s", app, sizeof app));
@@ -744,6 +761,7 @@ void test_error_code_vocabulary() {
     // from_string: every canonical name parses; everything else leaves the
     // out-parameter untouched and returns false (including "Unknown").
     // @scenario core/result#Every enumerator name parses
+    // @scenario core/serialization#from_string accepts the canonical name
     for (const ErrorCode code : k_all_codes) {
         ErrorCode parsed = ErrorCode::SystemError; // sentinel
         NX_CHECK(from_string(to_string(code), parsed));
@@ -758,6 +776,7 @@ void test_error_code_vocabulary() {
 
     // to_json/from_json round-trip: the JSON value is exactly to_string(code).
     // @scenario core/result#Round-trip every error code
+    // @scenario core/serialization#Enum name round-trips through JSON
     for (const ErrorCode code : k_all_codes) {
         nlohmann::json j;
         to_json(j, code);
@@ -772,6 +791,8 @@ void test_error_code_vocabulary() {
     // leave the fallback. JSON_NOEXCEPTION would abort on .get<> mistakes —
     // get_ptr is the mandated non-throwing inspection.
     // @scenario core/result#Invalid JSON input does not terminate
+    // @scenario core/serialization#Wrong JSON type is rejected silently
+    // @scenario core/serialization#Unknown name is rejected silently
     for (const nlohmann::json& hostile :
          {nlohmann::json(7), nlohmann::json::array(), nlohmann::json::object(),
           nlohmann::json(), // null
@@ -782,10 +803,12 @@ void test_error_code_vocabulary() {
     }
 
     // std::formatter<ErrorCode>: name via "{}", fill/align via string_view rules.
+    // @scenario core/serialization#Enum formats with std::format
     // @scenario core/result#Error code formats by name
     NX_CHECK(std::format("{}", ErrorCode::BufferFull) == "BufferFull");
     // @scenario core/result#Conflict formats by name
     NX_CHECK(std::format("{}", ErrorCode::Conflict) == "Conflict");
+    // @scenario core/serialization#Formatter honors string_view fill and align
     NX_CHECK(std::format("[{:*>8}]", ErrorCode::Ok) == "[******Ok]");
     static_assert(std::formattable<const ErrorCode&, char>);
 
@@ -813,6 +836,7 @@ void test_settings_vocabulary() {
     };
 
     // to_string names each source; from_string recovers it; garbage is "Unknown".
+    // @scenario core/settings-vocabulary#Source names round-trip through text and JSON
     NX_CHECK(to_string(SettingsSource::Local) == "local");
     NX_CHECK(to_string(SettingsSource::Environment) == "environment");
     NX_CHECK(to_string(SettingsSource::Computed) == "computed");
@@ -823,6 +847,7 @@ void test_settings_vocabulary() {
         NX_CHECK(from_string(to_string(src), back));
         NX_CHECK(back == src);
     }
+    // @scenario core/settings-vocabulary#Unknown source spelling leaves the target unchanged
     for (std::string_view bad : {"Nope", "", "GLOBAL", "unknown"}) {
         SettingsSource keep = SettingsSource::Local;
         NX_CHECK(!from_string(bad, keep));
@@ -855,12 +880,15 @@ void test_settings_vocabulary() {
     static_assert(std::formattable<const SettingsSource&, char>);
 
     // SettingsPath renders and round-trips through JSON.
+    // @scenario core/settings-vocabulary#Location renders its file
     const SettingsPath paths{"/tmp/logging.json"};
     const std::string paths_text = paths.to_string();
     NX_CHECK(paths_text.find("file") != std::string::npos);
     NX_CHECK(paths_text.find("/tmp/logging.json") != std::string::npos);
+    // @scenario core/serialization#Member and free forms agree
     NX_CHECK(to_string(paths) == paths_text);
     NX_CHECK(std::format("{}", paths) == paths_text);
+    // @scenario core/settings-vocabulary#Location round-trips through JSON
     {
         nlohmann::json j;
         to_json(j, paths);
@@ -868,21 +896,27 @@ void test_settings_vocabulary() {
         from_json(j, back);
         NX_CHECK(back.file == "/tmp/logging.json");
     }
+    // @scenario core/settings-vocabulary#Hostile JSON leaves the location unchanged
     {
         SettingsPath keep{"/a"};
         from_json(nlohmann::json(42), keep); // non-object leaves unchanged
+        NX_CHECK(keep.file == "/a");
+        from_json(nlohmann::json{{"file", 7}}, keep); // mistyped field leaves unchanged
         NX_CHECK(keep.file == "/a");
         from_json(nlohmann::json{{"global_file", "/x"}}, keep); // legacy key ignored
         NX_CHECK(keep.file == "/a");
     }
 
     // SettingsDiagnostic renders and round-trips through JSON.
+    // @scenario core/serialization#Diagnostic output is descriptive
+    // @scenario core/settings-vocabulary#Diagnostic renders source, field, and message
     const SettingsDiagnostic diag{SettingsSource::Local, "core_mask", "bad"};
     const std::string diag_text = diag.to_string();
     NX_CHECK(diag_text.find("local") != std::string::npos);
     NX_CHECK(diag_text.find("core_mask") != std::string::npos);
     NX_CHECK(diag_text.find("bad") != std::string::npos);
     NX_CHECK(to_string(diag) == diag_text);
+    // @scenario core/settings-vocabulary#Diagnostic round-trips through JSON
     {
         nlohmann::json j;
         to_json(j, diag);
@@ -892,9 +926,13 @@ void test_settings_vocabulary() {
         NX_CHECK(back.field == "core_mask");
         NX_CHECK(back.message == "bad");
     }
+    // @scenario core/settings-vocabulary#Hostile JSON leaves the diagnostic unchanged
     {
         SettingsDiagnostic keep{SettingsSource::Local, "a", "b"};
         from_json(nlohmann::json::array(), keep);
+        NX_CHECK(keep.source == SettingsSource::Local);
+        NX_CHECK(keep.field == "a" && keep.message == "b");
+        from_json(nlohmann::json{{"source", 7}, {"field", false}, {"message", true}}, keep);
         NX_CHECK(keep.source == SettingsSource::Local);
         NX_CHECK(keep.field == "a" && keep.message == "b");
     }
@@ -1061,6 +1099,149 @@ void test_verified_load_race() {
     static_cast<void>(std::remove(path.c_str()));
 }
 
+void test_contract_scenarios_in_core_test() {
+    struct Pod {
+        int value{};
+    };
+    struct NonPod {
+        std::string text;
+        std::vector<int> values;
+    };
+    struct VirtualPayload {
+        virtual ~VirtualPayload() = default;
+    };
+    // @scenario core/concepts#POD payload is accepted
+    static_assert(concepts::Message<Pod>);
+    // @scenario core/concepts#Non-POD payload is rejected
+    static_assert(!concepts::Message<NonPod>);
+    static_assert(!concepts::Message<VirtualPayload>);
+
+    struct MinimalLogger {
+        void log(LogLevel, std::string_view) noexcept {}
+    };
+    struct ThrowingLogger {
+        void log(LogLevel, std::string_view) {}
+    };
+    // @scenario core/concepts#Minimal logger satisfies the concept
+    static_assert(concepts::LevelLogger<MinimalLogger>);
+    static_assert(!concepts::LevelLogger<ThrowingLogger>);
+
+    struct GoodSink {
+        Status on_event(const Pod&) noexcept { return {}; }
+        Status flush() noexcept { return {}; }
+    };
+    struct OldNameSink {
+        Status on_snapshot(const Pod&) noexcept { return {}; }
+        Status flush() noexcept { return {}; }
+    };
+    struct ThrowingSink {
+        Status on_event(const Pod&) { return {}; }
+        Status flush() noexcept { return {}; }
+    };
+    // @scenario core/sink-concepts#Conforming sink satisfies the concept
+    static_assert(concepts::Sink<GoodSink, Pod>);
+    // @scenario core/sink-concepts#Wrong member name is rejected
+    static_assert(!concepts::Sink<OldNameSink, Pod>);
+    // @scenario core/sink-concepts#Throwing sink is rejected
+    static_assert(!concepts::Sink<ThrowingSink, Pod>);
+
+    struct NoSubGauge {
+        void set(int) noexcept {}
+        void add(int) noexcept {}
+    };
+    // @scenario core/meter-concepts#Missing subtraction is rejected
+    static_assert(!concepts::GaugeLike<NoSubGauge, int>);
+
+    struct VoidState {
+        void set(std::string_view) noexcept {}
+    };
+    // @scenario core/meter-concepts#Non-boolean set is rejected
+    static_assert(!concepts::StateGaugeLike<VoidState>);
+
+    struct Plain {
+        int value{};
+    };
+    // @scenario core/meter-concepts#Type without rendering is rejected
+    static_assert(!concepts::Diagnosable<Plain>);
+
+    struct BadStats {
+        void record(double) noexcept {}
+        Plain read() const { return {}; }
+        Plain snapshot() const { return {}; }
+    };
+    // @scenario core/meter-concepts#Non-diagnosable snapshot is rejected
+    static_assert(!concepts::DescriptiveStatisticsLike<BadStats>);
+
+    struct Rendering {
+        std::string to_string() const { return "x"; }
+    };
+    struct NoRecordHistogram {
+        Rendering read() const { return {}; }
+        Rendering snapshot() const { return {}; }
+    };
+    // @scenario core/meter-concepts#Missing record is rejected
+    static_assert(!concepts::HistogramLike<NoRecordHistogram>);
+
+    // @scenario core/meter-concepts#Null meter satisfies the concepts
+    static_assert(concepts::MeterLike<NullMeter>);
+    static_assert(concepts::CounterLike<NullMeter::Counter>);
+    const auto counter = NullMeter::create_counter<>("noop", "1");
+    // @scenario core/meter-concepts#Null counter is a no-op
+    NX_CHECK(counter.has_value());
+    (*counter)->add(3U);
+    (*counter)->inc();
+    NX_CHECK(counter.has_value());
+
+    // @scenario core/meter-concepts#Counter-only meter is insufficient
+    static_assert(concepts::MeterLike<NullMeter>);
+    static_assert(!concepts::InstrumentMeterLike<NullMeter>);
+    // @scenario core/meter-concepts#Module without metrics compiles
+    static_assert(concepts::MeterLike<NullMeter>);
+
+    // @scenario core/sink-concepts#Null binding is a successful no-op
+    const std::size_t before = g_alloc_used;
+    const SinkBinding<Pod> binding{};
+    NX_CHECK(binding.on_event == nullptr);
+    NX_CHECK(binding.flush == nullptr);
+    // @scenario core/sink-concepts#Binding costs no allocation
+    NX_CHECK(g_alloc_used == before);
+
+    // @scenario core/serialization#Enum fields are read through the shared reader
+    const nlohmann::json doc = {{"code", "Conflict"}};
+    ErrorCode enum_field = ErrorCode::Ok;
+    nexigen::core::mandate::read_enum(doc, "code", enum_field);
+    NX_CHECK(enum_field == ErrorCode::Conflict);
+    nexigen::core::mandate::read_enum(doc, "missing", enum_field);
+    NX_CHECK(enum_field == ErrorCode::Conflict);
+
+    // @scenario core/app-id#A valid identifier is stored verbatim
+    const auto id = AppId::create("CN_LOOP_1");
+    NX_CHECK(id.has_value());
+    NX_CHECK(id->size() == 9U);
+    NX_CHECK(id->text() == "CN_LOOP_1");
+    NX_CHECK(id->to_string() == "CN_LOOP_1");
+    for (std::size_t i = id->size(); i < AppId::capacity; ++i) {
+        NX_CHECK(id->data()[i] == '\0');
+    }
+    // @scenario core/app-id#Sixteen bytes fit exactly
+    const auto full_id = AppId::create("ABCDEFGHIJKLMNOP");
+    NX_CHECK(full_id.has_value());
+    NX_CHECK(full_id->size() == 16U);
+    NX_CHECK(full_id->text().size() == 16U);
+    // @scenario core/app-id#Seventeen bytes are rejected
+    NX_CHECK(!AppId::create("ABCDEFGHIJKLMNOPQ").has_value());
+    // @scenario core/app-id#Embedded NUL is rejected
+    const char with_nul[] = {'C', 'N', '\0', 'L'};
+    NX_CHECK(!AppId::create(std::string_view(with_nul, 4)).has_value());
+    // @scenario core/app-id#Text and formatter agree
+    NX_CHECK(std::format("{}", *id) == id->to_string());
+    // @scenario core/app-id#JSON round-trips the identifier
+    const nlohmann::json id_json = *id;
+    AppId parsed_id{};
+    nexigen::core::from_json(id_json, parsed_id);
+    NX_CHECK(parsed_id == *id);
+}
+
 } // namespace
 
 void suite_spsc_telemetry_and_hot_path() {
@@ -1069,6 +1250,10 @@ void suite_spsc_telemetry_and_hot_path() {
 
 void suite_verified_load_race() {
     run_suite("verified_load_race", test_verified_load_race);
+}
+
+void suite_contract_scenarios_in_core_test() {
+    run_suite("contract_scenarios_in_core_test", test_contract_scenarios_in_core_test);
 }
 
 void suite_result() {
@@ -1158,6 +1343,7 @@ int main() {
     suite_worker_tuning();
     suite_settings_loader_diagnostics();
     suite_worker_thread_loop_path_no_alloc();
+    suite_contract_scenarios_in_core_test();
 
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

@@ -12,9 +12,28 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <thread>
 
+#if !defined(JSON_NOEXCEPTION) || JSON_NOEXCEPTION != 1
+#error "record_format tests require JSON_NOEXCEPTION=1"
+#endif
+
 namespace {
+
+[[nodiscard]] std::filesystem::path record_format_test_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
 
 // --- extended trace writer/sink coverage (change improve-test-coverage):
 // every escaped byte class through both JSON writers plus empty chrome trace.
@@ -126,6 +145,7 @@ void test_trace_writer_escape_matrix() {
 // --- record serialization matrix (change improve-test-coverage):
 // ids/context/attributes/record/config/dropped_stats round-trips.
 void test_record_serialization_full() {
+    // @scenario tracing/span-enums#Value-type JSON round-trips
     {
         const tracing::TraceId trace{0x0123456789abcdefULL};
         const tracing::SpanId span{0xfedcba9876543210ULL};
@@ -205,6 +225,7 @@ void test_record_serialization_full() {
         NX_CHECK(bogus_json["value"].is_null());
 
         // Malformed attribute documents are rejected whole.
+        // @scenario tracing/record-format#Parsing runs under `-fno-exceptions`
         tracing::SpanAttribute stable{};
         NX_CHECK(stable.store("k", std::int64_t{5}));
         const tracing::SpanAttribute before = stable;
@@ -255,6 +276,7 @@ void test_record_serialization_full() {
         NX_CHECK(back.max_tracers == 8U);
         NX_CHECK(back.background_cpus == config.background_cpus);
         // Legacy placement inputs are ignored; only background_cpus applies.
+        // @scenario tracing/record-format#Legacy core_mask is ignored
         tracing::TraceProviderDraft legacy{};
         legacy.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1);
         tracing::from_json(nlohmann::json{{"core_mask", 5U}}, legacy);
@@ -275,6 +297,7 @@ void test_record_serialization_full() {
     // default staging value, so the old heuristic dropped it. It must
     // round-trip in place and keep the following attributes ordered.
     {
+        // @scenario tracing/record-format#Attribute array helper preserves an empty-key attribute
         tracing::SpanRecord record = crafted_record(1'000'000'000ULL, "empty-key");
         NX_CHECK(record.attributes[0].store(std::string_view{}, std::int64_t{42}));
         nlohmann::json json;
@@ -290,6 +313,7 @@ void test_record_serialization_full() {
     // Regression: an integer-valued element with an unknown type tag is
     // malformed and must be skipped, not accepted as the staged default.
     {
+        // @scenario tracing/record-format#Attribute array helper skips malformed elements
         nlohmann::json json;
         tracing::to_json(json, crafted_record(1'000'000'000ULL, "unknown-type"));
         json["attributes"] = nlohmann::json::array(
@@ -303,6 +327,7 @@ void test_record_serialization_full() {
     }
     // The array helper stores at most MaxAttributes elements.
     {
+        // @scenario tracing/record-format#Attribute array helper respects the maximum
         nlohmann::json json;
         tracing::to_json(json, crafted_record(1'000'000'000ULL, "max-attributes"));
         nlohmann::json attributes = nlohmann::json::array();
@@ -338,6 +363,7 @@ void test_record_serialization_full() {
     }
     // Wrong-typed readers leave the whole value untouched.
     {
+        // @scenario tracing/span-enums#Malformed JSON never aborts
         tracing::SpanId span{7};
         tracing::from_json(nlohmann::json(1), span);
         NX_CHECK(span.value() == 7U);
@@ -410,6 +436,7 @@ void test_location_intern() {
     // instead of keeping a stale location pointer. The overflow is also counted
     // so the loss is observable.
     {
+        // @scenario tracing/record-format#Location intern overflow is counted
         tracing::SpanRecord record{};
         const std::uint64_t drops_before = tracing::detail::location_drops();
         bool overflowed = false;
@@ -431,6 +458,199 @@ void test_location_intern() {
     }
 }
 
+void test_record_format_spec_details() {
+    {
+        // @scenario tracing/record-format#Full 64-bit id renders padded
+        const tracing::TraceId trace{0x1a2b3c};
+        NX_CHECK(trace.to_string() == "00000000001a2b3c");
+        const tracing::SpanId span{0x1a2b3c};
+        NX_CHECK(span.to_string() == "00000000001a2b3c");
+    }
+    {
+        // @scenario tracing/record-format#Mixed-case hex parses
+        tracing::TraceId trace{};
+        tracing::from_json(nlohmann::json("1A2b3C"), trace);
+        NX_CHECK(trace.value() == 0x1a2b3cULL);
+        tracing::SpanId span{};
+        tracing::from_json(nlohmann::json("1A2b3C"), span);
+        NX_CHECK(span.value() == 0x1a2b3cULL);
+    }
+    {
+        // @scenario tracing/record-format#Missing sampled field is ignored
+        tracing::SpanContext context{};
+        context.trace_id = tracing::TraceId{0x11};
+        context.span_id = tracing::SpanId{0x22};
+        context.sampled = tracing::SamplingDecision::RecordAndSample;
+        tracing::from_json(
+            nlohmann::json{{"trace_id", "0000000000000033"}, {"span_id", "0000000000000044"}},
+            context);
+        NX_CHECK(context.trace_id == tracing::TraceId{0x33});
+        NX_CHECK(context.span_id == tracing::SpanId{0x44});
+        NX_CHECK(context.sampled == tracing::SamplingDecision::RecordAndSample);
+    }
+    {
+        // @scenario tracing/record-format#String longer than inline capacity is rejected whole
+        tracing::SpanAttribute attr{};
+        NX_CHECK(attr.store("keep", std::int64_t{9}));
+        const tracing::SpanAttribute before = attr;
+        const std::uint64_t drops_before = tracing::detail::attribute_string_drops();
+        const std::string long_text(
+            static_cast<std::size_t>(tracing::attribute_inline_text_capacity) + 1U, 's');
+        tracing::from_json(nlohmann::json{{"key", "k"}, {"type", "String"}, {"value", long_text}},
+                           attr);
+        NX_CHECK(attr.key_view() == before.key_view());
+        NX_CHECK(attr.type == before.type);
+        NX_CHECK(attr.value.i64 == before.value.i64);
+        NX_CHECK(tracing::detail::attribute_string_drops() == drops_before + 1U);
+    }
+    {
+        // @scenario tracing/record-format#Header helper parses timing fields
+        tracing::SpanRecord record{};
+        record.trace_id = tracing::TraceId{0xaa};
+        record.span_id = tracing::SpanId{0xbb};
+        record.kind = tracing::SpanKind::Client;
+        record.status = tracing::SpanStatus::Error;
+        record.flags = tracing::SpanRecord::flag_ended_explicit;
+        record.thread_id = 77U;
+        record.start = chrono::Timestamp{10};
+        record.end = chrono::Timestamp{20};
+        tracing::from_json(nlohmann::json{{"start_ns", 1234U}, {"end_ns", 5678U}}, record);
+        NX_CHECK(record.start == chrono::Timestamp{1234});
+        NX_CHECK(record.end == chrono::Timestamp{5678});
+        NX_CHECK(record.trace_id == tracing::TraceId{0xaa});
+        NX_CHECK(record.span_id == tracing::SpanId{0xbb});
+        NX_CHECK(record.kind == tracing::SpanKind::Client);
+        NX_CHECK(record.status == tracing::SpanStatus::Error);
+        NX_CHECK(record.flags == tracing::SpanRecord::flag_ended_explicit);
+        NX_CHECK(record.thread_id == 77U);
+    }
+    {
+        // @scenario tracing/record-format#Location helper interns file and function strings
+        tracing::SpanRecord first{};
+        tracing::from_json(
+            nlohmann::json{{"file", "intern-file-stable.cpp"}, {"function", "intern_fn_stable"}},
+            first);
+        NX_CHECK(first.file_name != nullptr && first.function_name != nullptr);
+        NX_CHECK(std::string_view(first.file_name) == "intern-file-stable.cpp");
+        NX_CHECK(std::string_view(first.function_name) == "intern_fn_stable");
+        tracing::SpanRecord second{};
+        tracing::from_json(
+            nlohmann::json{{"file", "intern-file-stable.cpp"}, {"function", "intern_fn_stable"}},
+            second);
+        NX_CHECK(second.file_name == first.file_name);
+        NX_CHECK(second.function_name == first.function_name);
+        tracing::from_json(nlohmann::json{{"name", 7}}, second);
+        NX_CHECK(std::string_view(first.file_name) == "intern-file-stable.cpp");
+    }
+    {
+        // clang-format off
+        // @scenario tracing/record-format#Attribute array helper clears stale slots when a reset is declared
+        // clang-format on
+        tracing::SpanRecord record{};
+        tracing::from_json(
+            nlohmann::json{{"attributes", nlohmann::json::array({nlohmann::json{
+                                              {"key", "a"}, {"type", "Int64"}, {"value", 1}}})}},
+            record);
+        NX_CHECK(record.attribute_count == 1U);
+        NX_CHECK(record.attributes[0].key_view() == "a");
+        tracing::from_json(nlohmann::json{{"attributes", "not-an-array"}, {"attribute_count", 2U}},
+                           record);
+        NX_CHECK(record.attribute_count == 2U);
+        NX_CHECK(record.attributes[0].key_view().empty());
+        NX_CHECK(record.attributes[1].key_view().empty());
+        tracing::from_json(
+            nlohmann::json{{"attributes", nlohmann::json::array({nlohmann::json{
+                                              {"key", "b"}, {"type", "Int64"}, {"value", 2}}})}},
+            record);
+        NX_CHECK(record.attributes[0].key_view() == "b");
+        tracing::from_json(nlohmann::json{{"attribute_count", 3U}}, record);
+        NX_CHECK(record.attribute_count == 3U);
+        NX_CHECK(record.attributes[0].key_view().empty());
+        NX_CHECK(record.attributes[2].key_view().empty());
+    }
+    {
+        // @scenario tracing/record-format#Partial DroppedStats JSON is accepted
+        tracing::DroppedStats stats{1, 2, 3};
+        tracing::from_json(nlohmann::json{{"rate_limited", 10U}, {"buffer_full", 20U}}, stats);
+        NX_CHECK(stats.rate_limited == 10U);
+        NX_CHECK(stats.buffer_full == 20U);
+        NX_CHECK(stats.slot_exhausted == 3U);
+    }
+    {
+        // @scenario tracing/record-format#Background CPU array sets the pool
+        const std::array<std::uint32_t, 2> ids{2U, 5U};
+        const auto cpus = nexigen::runtime::CpuSet::from_cpus(ids);
+        NX_CHECK(cpus.has_value());
+        const nlohmann::json document{{"background_cpus", nlohmann::json::array({2U, 5U})}};
+        const auto parsed = tracing::ValidatedTracerProviderConfig::from_json(document);
+        NX_CHECK(parsed.has_value());
+        if (parsed && cpus) {
+            NX_CHECK(parsed->background_cpus() == *cpus);
+            NX_CHECK(parsed->max_tracers() == 16U);
+            NX_CHECK(parsed->max_spans_per_window() == 0U);
+            NX_CHECK(parsed->window_ns() == 0U);
+            NX_CHECK(parsed->worker_poll_interval_us() ==
+                     nexigen::runtime::WorkerTuning::default_poll_interval_us);
+        }
+        tracing::TraceProviderDraft draft{};
+        draft.max_tracers = 9U;
+        draft.max_spans_per_window = 11U;
+        draft.window_ns = 13U;
+        draft.worker_poll_interval_us = 500U;
+        tracing::from_json(document, draft);
+        if (cpus) {
+            NX_CHECK(draft.background_cpus == *cpus);
+        }
+        NX_CHECK(draft.max_tracers == 9U);
+        NX_CHECK(draft.max_spans_per_window == 11U);
+        NX_CHECK(draft.window_ns == 13U);
+        NX_CHECK(draft.worker_poll_interval_us == 500U);
+    }
+    {
+        // @scenario tracing/record-format#Int64 attribute round-trips
+        tracing::SpanAttribute attribute{};
+        tracing::from_json(nlohmann::json{{"key", "x"}, {"type", "Int64"}, {"value", -7}},
+                           attribute);
+        NX_CHECK(attribute.key_view() == "x");
+        NX_CHECK(attribute.type == tracing::SpanAttributeType::Int64);
+        NX_CHECK(attribute.value.i64 == -7);
+        tracing::SpanAttribute stable{};
+        NX_CHECK(stable.store("keep", std::int64_t{1}));
+        tracing::from_json(nlohmann::json{{"key", "x"}, {"type", "int64"}, {"value", -7}}, stable);
+        NX_CHECK(stable.key_view() == "keep");
+        NX_CHECK(stable.type == tracing::SpanAttributeType::Int64);
+        NX_CHECK(stable.value.i64 == 1);
+    }
+    {
+        // @scenario tracing/record-format#Out-of-range poll interval is clamped
+        const auto rejected = tracing::ValidatedTracerProviderConfig::from_json(
+            nlohmann::json{{"worker_poll_interval_us", std::uint64_t{4'294'967'296ULL}}});
+        NX_CHECK(!rejected.has_value());
+        if (!rejected.has_value()) {
+            NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+        }
+        const auto valid = tracing::ValidatedTracerProviderConfig::from_json(
+            nlohmann::json{{"worker_poll_interval_us", 500ULL}});
+        NX_CHECK(valid.has_value());
+        if (valid.has_value()) {
+            NX_CHECK(valid->worker_poll_interval_us() == 500U);
+        }
+    }
+}
+
+void test_record_format_complexity() {
+    const std::filesystem::path root = record_format_test_root();
+    NX_CHECK(std::filesystem::exists(root / "src/tracing/record_format.cpp"));
+    const bool lizard_available = std::system("command -v lizard >/dev/null 2>&1") == 0;
+    if (lizard_available) {
+        const std::string check =
+            "python3 '" + (root / "cmake/check_complexity.py").string() + "' --threshold 15 '" +
+            (root / "src/tracing/record_format.cpp").string() + "' >/dev/null 2>&1";
+        // @scenario tracing/record-format#Post-refactor lizard report
+        NX_CHECK(std::system(check.c_str()) == 0);
+    }
+}
+
 } // namespace
 
 void suite_writer_bounds_full() {
@@ -443,5 +663,7 @@ void suite_writer_escape_matrix() {
 
 void suite_serialization_full() {
     run_suite("serialization_full", test_record_serialization_full);
+    run_suite("record_format_spec_details", test_record_format_spec_details);
     run_suite("location_intern", test_location_intern);
+    run_suite("record_format_complexity", test_record_format_complexity);
 }

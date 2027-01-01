@@ -287,10 +287,10 @@ ANNOTATION_COUNTS = {
     "com": 6,
     "exec": 60,
     "app_runtime": 43,
-    "phm": 98,
+    "phm": 99,
     "telemetry": 58,
-    "state_client": 55,
-    "log_daemon": 0,
+    "state_client": 56,
+    "log_daemon": 28,
 }
 
 CHECK_COUNTS = {
@@ -302,7 +302,7 @@ CHECK_COUNTS = {
     "phm": 524,
     "telemetry": 365,
     "state_client": 296,
-    "log_daemon": 192,
+    "log_daemon": 255,
 }
 
 TARGET_SOURCES = {
@@ -390,11 +390,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 276,
     "cli_tools": 22,
-    "capabilities": 250,
-    "requirements": 1922,
-    "scenarios": 5909,
-    "adrs": 140,
-    "archived_changes": 435,
+    "capabilities": 251,
+    "requirements": 1928,
+    "scenarios": 5931,
+    "adrs": 141,
+    "archived_changes": 436,
 }
 
 
@@ -857,6 +857,10 @@ def test_no_production_public_or_fact_drift() -> None:
     allowed_change = re.compile(
         r"^CMakeLists\.txt$|^cmake/layering\.tsv$|"
         r"^include/nexigen/core/http_parse\.hpp$|"
+        r"^src/chrono/civil_time\.cpp$|"
+        r"^include/nexigen/exec/process/detail/path_utils\.hpp$|"
+        r"^tools/nexigen-canvbus/main\.cpp$|"
+        r"^tools/nexigen-logd/storage_exit_test\.sh$|"
         r"^include/nexigen/hub/|^src/hub/|"
         r"^cmake/public-surface\.tsv$|"
         r"^src/[^/]+/CMakeLists\.txt$|"
@@ -888,7 +892,7 @@ def test_no_production_public_or_fact_drift() -> None:
         r"iceoryx2_metric_sink_settings|metric_frame|metric_provider|metrics_settings)\.hpp|"
         r"tracing/(?:com_trace_sink|com_trace_sink_config|com_trace_sink_settings|"
         r"iceoryx2_trace_sink|iceoryx2_trace_sink_config|"
-        r"iceoryx2_trace_sink_settings|span_frame|tracer_provider|tracing_settings)\.hpp)$|"
+        r"iceoryx2_trace_sink_settings|span_frame|span_record|tracer_provider|tracing_settings)\.hpp)$|"
         r"^src/(?:app/(?:application_com|application_iceoryx2|command_line|"
         r"telemetry_core_COM|telemetry_core_iceoryx2)\.cpp|"
         r"exec/(?:control/(?:execution_manager|execution_manager_logging|"

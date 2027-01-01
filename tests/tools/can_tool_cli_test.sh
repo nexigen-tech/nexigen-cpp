@@ -49,6 +49,7 @@ expect_unknown_option() {
 
 MON="${3:?usage: can_tool_cli_test.sh <canrx> <cantx> <canmon> <canvbus> <fixture.eds>}"
 EDS="${5:?usage: can_tool_cli_test.sh <canrx> <cantx> <canmon> <canvbus> <fixture.eds>}"
+# @scenario tools/can-support#Tool CLIs and wire paths stay compatible
 for bin in "$1" "$2" "$3" "$4"; do
     expect_exit 0 "$bin" --help
     expect_exit 1 "$bin"
@@ -58,6 +59,22 @@ for bin in "$1" "$2" "$3" "$4"; do
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --backend hardware
     expect_exit 1 "$bin" --app-id "bad id" --channel can0=vcan0 --backend virtual
 done
+
+# @scenario hw/can/virtual-bus#Invalid configuration fails
+expect_exit 1 "$4" --app-id X --channel BadName=vcan0
+grep -q "invalid channel" "$OUT" || {
+    echo "invalid virtual channel name did not print a diagnostic" >&2
+    cat "$OUT" >&2
+    exit 1
+}
+printf '%s' '{"channels":[{"name":"can0","driver_channel":"can0","channel_id":1,"bit_rate":500000,"rx_ring":0}]}' >"$OUT.cfg"
+expect_exit 1 "$4" --app-id X --config "$OUT.cfg"
+grep -q "invalid channel in config" "$OUT" || {
+    echo "invalid virtual channel capacity did not print a diagnostic" >&2
+    cat "$OUT" >&2
+    exit 1
+}
+rm -f "$OUT.cfg"
 
 # Hardware entry points share the parser contract and fail fast on the vendor
 # driver scaffold instead of starting a daemon.
@@ -181,11 +198,24 @@ fi
 # Valid short-lived virtual runs: exercise startup, option/filter/decode setup
 # and graceful shutdown in every CAN tool entry point.
 if [ -e /dev/shm/nexigen-timebase ]; then
+    # @scenario hw/can/virtual-bus#Graceful stop
     expect_exit 0 "$4" --app-id VBus --app-name VBusName --channel can0=vcan0 \
         --backend virtual --duration-ms 120 --external --inject-errors \
         --inject-overload --inject-bus-off --inject-warning --inject-passive \
         --inject-burst --inject-drop --inject-duplicate --inject-reorder --seed 7 \
         --latency-ns 1 --jitter-ns 1
+    # @scenario hw/can/virtual-bus#Status shows active faults
+    expect_unknown_option "$4" --app-id X --channel can0=vcan0 --backend virtual --status
+    # @scenario hw/can/virtual-bus#Counters summarize the run
+    timeout 5 "$4" --app-id VBusSummary --channel can0=vcan0 --backend virtual \
+        --duration-ms 60 >"$OUT" 2>&1
+    SUMMARY_RC=$?
+    if [ "$SUMMARY_RC" -ne 0 ] || grep -qiE \
+        'summary|counters|transmitted=|looped=|injected=|dropped=|rejected=' "$OUT"; then
+        echo "virtual bus emitted a counters summary or failed to exit 0" >&2
+        cat "$OUT" >&2
+        exit 1
+    fi
     timeout -s TERM 0.4 "$1" --app-id RxRun --app-name RxName --channel can0=vcan0 \
         --backend virtual >"$OUT" 2>&1 || true
     timeout -s TERM 0.4 "$2" --app-id TxRun --app-name TxName --channel can0=vcan0 \

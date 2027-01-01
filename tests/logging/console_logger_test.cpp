@@ -28,6 +28,7 @@ void test_console() {
 
     int storm_accepted = 0;
     int storm_full = 0;
+    int debug_probe_line = 0;
     {
         ConsoleLogger<32, 128> logger{};
         ConsoleLogDraft cfg{};
@@ -44,6 +45,7 @@ void test_console() {
         logger.warning("hello err");
         logger.fatal("fatal err");
         // Deferred render (spec console-logger scenarios): float pack and enum.
+        debug_probe_line = __LINE__ + 1;
         logger.debug("Прямой вызов метода debug. Давление: {:.4f}", 0.0025);
         logger.info("Level is {}", LogLevel::Warning);
         NX_CHECK(logger.flush().has_value());
@@ -104,6 +106,7 @@ void test_console() {
     NX_CHECK(std::strstr(out_buf, "destr b") != nullptr);
     // rendered deferred formats reached the console exactly (spec scenarios)
     NX_CHECK(std::strstr(out_buf, "Прямой вызов метода debug. Давление: 0.0025") != nullptr);
+    // @scenario core/log-level#Level formats inside a log call
     NX_CHECK(std::strstr(out_buf, "Level is warning") != nullptr);
     NX_CHECK(std::strstr(err_buf, "hello err") != nullptr);
     NX_CHECK(std::strstr(err_buf, "fatal err") != nullptr);
@@ -116,6 +119,11 @@ void test_console() {
     NX_CHECK(std::strstr(out_buf, " info ") != nullptr);
     NX_CHECK(std::strstr(out_buf, "console_logger_test.cpp:") != nullptr);
     NX_CHECK(std::strstr(out_buf, "test_console") != nullptr);
+    char debug_location[64]{};
+    std::snprintf(debug_location, sizeof debug_location, "console_logger_test.cpp:%d",
+                  debug_probe_line);
+    // @scenario logging/logger-concept#Float format call survives the pipeline
+    NX_CHECK(std::strstr(out_buf, debug_location) != nullptr);
     // leading monotonic seconds.nanoseconds stamp
     NX_CHECK(out_buf[0] >= '0' && out_buf[0] <= '9');
     NX_CHECK(std::strchr(out_buf, '.') != nullptr);
@@ -422,10 +430,12 @@ void test_console_truncation() {
         NX_CHECK(!first.has_value());
         NX_CHECK(first.error() == core::ErrorCode::SystemError);
         // @scenario logging/log-record#Render overflow is bounded
+        // @scenario logging/logger-concept#Console truncation increments the count
         NX_CHECK(logger.skipped_records() == 64U);
         NX_CHECK(logger.flush().has_value());      // the loss is reported once
         NX_CHECK(logger.skipped_records() == 64U); // monotonic snapshot
         // The diagnostic string renders the current non-zero skip count.
+        // @scenario logging/logger-concept#File and console render skip counts
         NX_CHECK(logger.to_string().find("skipped=64") != std::string::npos);
         stop_reader.store(true, std::memory_order_relaxed);
         reader.join();

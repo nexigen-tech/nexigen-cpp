@@ -665,6 +665,7 @@ void test_transition_timeout() {
     // @scenario exec/process-supervision#Exhausted startup budget fails the transition
     // @scenario exec/function-group-state#Startup failure leaves the group Undefined
     // @scenario exec/function-group-state#Exhausted startup budget fails the transition
+    // @scenario exec/process-types#An unready daemon blocks confirmation
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(registry.group_state(0) == "Undefined");

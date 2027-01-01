@@ -1,0 +1,64 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: CAN tool support lives in tools/can-support
+
+The CAN tool helpers SHALL live in `tools/can-support/include/nexigen/tools/can/` in namespace
+`nexigen::tools::can` (`can_client.hpp`, `can_tool_options.hpp`, `eds_binding.hpp`), with
+implementations under `tools/can-support/src/`, owned by the tool-only STATIC target
+`nexigen_can_tool_support`. The old `include/nexigen/hw/can/` paths SHALL be removed without
+a shim and these headers SHALL NOT be installed as library public headers.
+
+#### Scenario: New headers and namespace resolve
+
+- **WHEN** a tool/test translation unit includes `<nexigen/tools/can/can_tool_options.hpp>`, `<nexigen/tools/can/can_client.hpp>` or `<nexigen/tools/can/eds_binding.hpp>`
+- **THEN** it compiles in `nexigen::tools::can`, while `include/nexigen/hw/can/can_tool_options.hpp`, `eds_binding.hpp` and `include/nexigen/hw/can/com/can_client.hpp` are absent from source and installed trees
+
+#### Scenario: Support target owns the tool-only sources
+
+- **WHEN** the `nexigen_can_tool_support` target is inspected
+- **THEN** it compiles `tools/can-support/src/can_tool_options.cpp` and `eds_binding.cpp`, exposes `tools/can-support/include`, and links `nexigen_core`, `nexigen_hw_can` and `nexigen_wire` (plus `nexigen_app`, `nexigen_com` and `nexigen_hw_can_com` when COM is enabled)
+
+#### Scenario: Tool support is not installed public surface
+
+- **WHEN** the installed header surface is inspected and the packaging checks run
+- **THEN** no `nexigen/tools/can/*` header is installed, the public header count is 480 (total 534, `hw` 13), and the packaging checks pass
+
+### Requirement: HW no longer depends on app and ranks 3
+
+`include/nexigen/hw/` SHALL contain no include of `nexigen/app/`, `nexigen_hw_can_com` SHALL
+not link `nexigen_app`, and `cmake/layering.tsv` SHALL rank `hw` at 3. The direct module
+include graph SHALL contain no `hw -> app` edge, direct module edges SHALL be 67, and all
+layering/link-graph checks SHALL pass with zero baseline rows.
+
+#### Scenario: Include graph drops hw to app
+
+- **WHEN** direct module include edges are computed from headers under `include/nexigen/`
+- **THEN** `hw -> app` is absent, `hw` depends only on `core`, `wire`, `chrono` and `com`, and the total direct module edges equal 67
+
+#### Scenario: Link graph and layering accept rank 3
+
+- **WHEN** `cmake/check_layering.py` and `cmake/check_link_graph.py` run
+- **THEN** both pass with zero baseline rows, `hw` has rank 3, and `nexigen_hw_can_com` links only hardware/COM dependencies without `nexigen_app`
+
+#### Scenario: Architecture diagram places hw by rank 3
+
+- **WHEN** `cmake/check_architecture_docs.py --root .` runs
+- **THEN** each docs module table lists `hw` as R3, the mermaid map places `hw` under the rank-3 subgraph with 67 direct module edges and no `HW --> APP` arrow, and the facts blocks pass
+
+### Requirement: Docs and decision records record the move
+
+ADR 0044, the NEW/MODIFIED capability specs, TODO/follow-up issue, CHANGELOG, architecture
+rules/quality-gates, architecture docs, diagrams, articles and generated facts regions
+SHALL describe the tool-support layer, the removed `hw -> app` edge and the rank-3 `hw` model.
+
+#### Scenario: Generated docs and traceability agree
+
+- **WHEN** `check_architecture_docs.py`, `check_traceability.py` and `check_vocabulary.py` run
+- **THEN** the facts blocks report the current capability and ADR counts, the diagram matches the computed graph, and all checks pass
+
+#### Scenario: Backlog and changelog close the follow-up
+
+- **WHEN** `TODO.md`, `.scratch/wire-module-followups/issues/02-can-client-options-eds-to-tools.md`, `CHANGELOG.md` and ADR 0044 are inspected
+- **THEN** `can-client-to-tools` is marked done, the source-breaking namespace/path move and preserved contract are documented, and `app/compile-surface` no longer budgets/references the old `hw/can/com/can_client.hpp` header

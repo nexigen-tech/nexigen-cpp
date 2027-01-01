@@ -685,6 +685,7 @@ void test_scoped_span_alloc_free(tracing::Tracer<1024, 4>* tracer,
             static_cast<void>(provider->flush());
             // @scenario tracing/scoped-span#Enqueue performs no allocation
             // @scenario tracing/tracer-provider#Recording runs allocation-free
+            // @scenario tracing/span-enums#Serialization stays off the hot path
             NX_CHECK(arena_used() == arena_before);
             NX_CHECK(heap_in_use() == heap_before);
         }

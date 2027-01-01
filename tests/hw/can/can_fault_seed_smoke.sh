@@ -159,10 +159,12 @@ PY
 
 run_once "$root/a"
 run_once "$root/b"
+# @scenario hw/can/virtual-bus#Seed reproducibility
 if ! diff -u "$root/a.sequence" "$root/b.sequence"; then
     echo "fault seed smoke: sequences differ" >&2
     exit 1
 fi
+# @scenario hw/can/virtual-bus#Error frame injection
 python3 - "$root/a.sequence" "${NEXIGEN_CAN_TEST_COUNT:-10}" <<'PY'
 import sys
 path = sys.argv[1]
@@ -184,6 +186,11 @@ lines=$(wc -l < "$root/a.sequence")
 expected_lines=$(( ${NEXIGEN_CAN_TEST_COUNT:-10} * 10 ))
 if [[ "$lines" -ne "$expected_lines" ]]; then
     echo "fault seed smoke: unexpected injected fault count ($lines != $expected_lines)" >&2
+    exit 1
+fi
+# @scenario hw/can/virtual-bus#Bus-off injection
+if ! grep -qF 'Error|32|' "$root/a.sequence"; then
+    echo "fault seed smoke: bus-off Error frame (Error|32) missing" >&2
     exit 1
 fi
 echo "fault seed smoke: identical $lines fault records for seed 42"

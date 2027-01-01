@@ -207,6 +207,7 @@ void heartbeat_loop(ChannelList& channels, const tools_can::CanToolOptions& opti
     while (!token.stop_requested()) {
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
         const std::uint64_t now = now_ns();
+        const bool external_due = options.external && now - last_external_ns >= 500'000'000ULL;
         for (auto& channel : channels) {
             const std::uint64_t last = channel->last_activity_ns.load();
             if (channel->heartbeat_interval_ns != 0U &&
@@ -219,7 +220,7 @@ void heartbeat_loop(ChannelList& channels, const tools_can::CanToolOptions& opti
                 publish(*channel, idle);
                 channel->last_heartbeat_ns = now;
             }
-            if (options.external && now - last_external_ns >= 500'000'000ULL) {
+            if (external_due) {
                 wire::CanMessage external{};
                 external.kind = wire::CanMessageKind::ClassicData;
                 external.can_id = 0x200U;
@@ -230,7 +231,7 @@ void heartbeat_loop(ChannelList& channels, const tools_can::CanToolOptions& opti
                 publish(*channel, external);
             }
         }
-        if (options.external) {
+        if (external_due) {
             last_external_ns = now;
         }
     }

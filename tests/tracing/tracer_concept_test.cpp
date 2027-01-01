@@ -16,11 +16,16 @@ template <class T>
 concept HasTracingFromJson =
     requires(const nlohmann::json& json, T& value) { tracing::from_json(json, value); };
 // @scenario tracing/tracer-provider#Live provider objects are not deserializable
+// @scenario tracing/span-enums#Factory-bound types are not deserializable
 static_assert(!HasTracingFromJson<tracing::TracerProvider<64, 4>>);
 static_assert(!HasTracingFromJson<tracing::Tracer<64, 4>>);
 // @scenario tracing/scoped-span#Guard is not deserializable
 static_assert(!HasTracingFromJson<tracing::ScopedSpan<64, 4>>);
+static_assert(!HasTracingFromJson<tracing::CompositeTraceSink<tracing::ConsoleTraceSink>>);
 static_assert(HasTracingFromJson<tracing::DroppedStats>);
+// @scenario tracing/tracer-concepts#Null types are not deserializable
+static_assert(!HasTracingFromJson<tracing::NullTracer>);
+static_assert(!HasTracingFromJson<tracing::NullTraceSink>);
 
 struct FullTracerModel {
     struct Guard {
@@ -47,6 +52,7 @@ static_assert(tracing::concepts::Tracer<FullTracerModel>);
 struct NoStartSpanModel {
     std::string to_string() const { return "no-start"; }
 };
+// @scenario tracing/tracer-concepts#Non-conforming types are rejected
 static_assert(!tracing::concepts::Tracer<NoStartSpanModel>);
 
 /// The returned guard has no end() — the guard concept fails, and with it
@@ -109,6 +115,7 @@ struct SinkWithoutFlushModel {
     void stop() noexcept {}
     std::string to_string() const { return "no-flush"; }
 };
+// @scenario tracing/tracer-concepts#Non-conforming sinks are rejected
 static_assert(!tracing::concepts::TraceSink<SinkWithoutFlushModel>);
 
 /// on_event is NOT noexcept — a throwing delivery fails the contract.
@@ -130,9 +137,24 @@ struct SinkWithoutStopModel {
 };
 static_assert(!tracing::concepts::TraceSink<SinkWithoutStopModel>);
 
+/// Legacy delivery spelling: on_span instead of on_event.
+struct OldDeliveryNameModel {
+    core::Status start() noexcept { return {}; }
+    core::Status on_span(const tracing::SpanRecord&) noexcept { return {}; }
+    core::Status flush() noexcept { return {}; }
+    void stop() noexcept {}
+    std::string to_string() const { return "old-name"; }
+};
+// @scenario tracing/tracer-concepts#Old delivery name is rejected
+static_assert(!tracing::concepts::TraceSink<OldDeliveryNameModel>);
+
 // Positive pins for the shipped null types (spec scenarios).
+// @scenario tracing/tracer-concepts#Conforming tracers satisfy the concept
+static_assert(tracing::concepts::Tracer<tracing::Tracer<64, 4>>);
 static_assert(tracing::concepts::Tracer<tracing::NullTracer>);
+// @scenario tracing/tracer-concepts#Null sink satisfies the concept
 static_assert(tracing::concepts::TraceSink<tracing::NullTraceSink>);
+static_assert(std::is_trivially_destructible_v<tracing::NullTracer::NullSpan>);
 
 // --- concepts suite (task 5.1 / spec tracing/tracer-concepts): runtime
 // behavior of the null types — zero records, zero allocations, lifecycle
@@ -145,6 +167,7 @@ void test_concepts() {
 
     // Null tracer: zero records, zero heap traffic across a large batch.
     {
+        // @scenario tracing/tracer-concepts#Null tracer satisfies the concept and produces nothing
         NullTracer null_tracer{};
         const std::size_t arena_before = arena_used();
         const std::size_t heap_before = heap_in_use();
@@ -168,6 +191,7 @@ void test_concepts() {
 
     // Null sink: every delivery succeeds, nothing observable happens.
     {
+        // @scenario tracing/tracer-concepts#Null sink accepts records without output
         NullTraceSink sink{};
         tracing::SpanRecord record{};
         const std::size_t arena_before = arena_used();
@@ -182,12 +206,14 @@ void test_concepts() {
 
     // Null serialization surface: to_string/formatter agree, to_json writes.
     {
+        // @scenario tracing/tracer-concepts#Null types render diagnostics
         NullTracer null_tracer{};
         NullTraceSink null_sink{};
         NX_CHECK(null_tracer.to_string() == "NullTracer()");
         NX_CHECK(tracing::to_string(null_tracer) == null_tracer.to_string());
         NX_CHECK(std::format("{}", null_tracer) == null_tracer.to_string());
         NX_CHECK(null_sink.to_string() == "NullTraceSink()");
+        NX_CHECK(tracing::to_string(null_sink) == null_sink.to_string());
         NX_CHECK(std::format("{}", null_sink) == null_sink.to_string());
         const nlohmann::json j_tracer = null_tracer;
         NX_CHECK(j_tracer.at("type").get<std::string>() == "NullTracer");
@@ -239,6 +265,7 @@ void test_concepts() {
         const double null_cost = null_ms[null_ms.size() / 2U];
         std::printf("null tracer: baseline %.3f ns/op, null %.3f ns/op\n", baseline, null_cost);
         // Indistinguishable from baseline: within 1 ns (noise budget).
+        // @scenario tracing/tracer-concepts#Null tracer lifetime costs nothing
         NX_CHECK(null_cost - baseline <= 1.0);
 #else
         std::printf("null tracer: cost check compiled out (correctness-only build)\n");

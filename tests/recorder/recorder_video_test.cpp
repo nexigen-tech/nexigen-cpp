@@ -97,6 +97,7 @@ void test_video_gap() {
                 NX_CHECK(found->config_epochs.size() == 1 && found->config_epochs[0] == 1);
                 NX_CHECK(found->segments.size() == 1 && found->segments[0].closed);
                 NX_CHECK(found->segments[0].gaps == 1);
+                // @scenario recorder/video-storage#Distinct streams are declared separately
                 NX_CHECK(found->stream_name == "up_right_front_cam");
             }
             const auto rear = std::find_if(
@@ -667,6 +668,7 @@ void test_large_video_frame() {
         const auto bytes = s.reader->read_video(ref);
         NX_CHECK(bytes.has_value());
         if (bytes.has_value()) {
+            // @scenario recorder/video-storage#Large frame still fits
             NX_CHECK(bytes->size() == 16U * 1024U);
             NX_CHECK((*bytes)[0] == std::byte{0x3C});
         }
@@ -740,10 +742,12 @@ void test_encoder_restart_not_gap() {
     std::uint64_t records = 0;
     std::uint64_t gaps = 0;
     NX_CHECK(reader->verify(records, gaps).has_value());
+    // @scenario recorder/video-storage#Encoder restart is not a gap
     NX_CHECK(gaps == 0U);
     auto datasets = reader->datasets();
     NX_CHECK(datasets.has_value() && datasets->size() == 1U);
     if (datasets.has_value() && !datasets->empty()) {
+        // @scenario recorder/video-storage#Config epoch groups frames
         NX_CHECK((*datasets)[0].config_epochs.size() == 2U);
         NX_CHECK((*datasets)[0].gaps == 0U);
     }
@@ -837,6 +841,7 @@ void test_multi_segment_video_refs() {
             }
             nexigen::recorder::VideoFrameRef ref{};
             std::memcpy(&ref, payload.data(), sizeof(ref));
+            // @scenario recorder/video-storage#Reference identifies its segment
             NX_CHECK(ref.vid_segment_seq == s.expected_seq);
             NX_CHECK(s.reader->read_video(ref).has_value());
             ++s.refs;
@@ -847,5 +852,507 @@ void test_multi_segment_video_refs() {
     }
     NX_CHECK(segments_checked > 1U);
     NX_CHECK(refs_checked > 0U);
+    std::filesystem::remove_all(root, error);
+}
+
+struct VideoDeclState {
+    std::vector<std::uint16_t> order{};
+    std::size_t declarations{0};
+    std::size_t frames{0};
+    bool declaration_before_first_frame{false};
+    bool epoch2_declaration_before_epoch2_frame{false};
+    bool names_ok{true};
+    std::uint64_t current_epoch{0};
+    bool epoch2_frame_seen{false};
+};
+
+bool visit_video_decl_record(void* context, const nexigen::recorder::RecordHeader& header,
+                             std::span<const std::byte> payload, std::uint64_t /*offset*/) {
+    auto& local = *static_cast<VideoDeclState*>(context);
+    if (header.channel_id != 1U) {
+        return true;
+    }
+    local.order.push_back(header.type);
+    if (header.type ==
+        static_cast<std::uint16_t>(nexigen::recorder::RecordType::VideoStreamConfig)) {
+        nexigen::recorder::VideoStreamConfig config{};
+        if (!nexigen::recorder::decode_video_stream_config(payload, config)) {
+            local.names_ok = false;
+            return true;
+        }
+        ++local.declarations;
+        if (config.stream_name_view() != "cam") {
+            local.names_ok = false;
+        }
+        local.current_epoch = config.config_epoch;
+        if (local.frames == 0U) {
+            local.declaration_before_first_frame = true;
+        }
+        if (config.config_epoch == 2U && local.frames > 0U && !local.epoch2_frame_seen) {
+            local.epoch2_declaration_before_epoch2_frame = true;
+        }
+        return true;
+    }
+    if (header.type == static_cast<std::uint16_t>(nexigen::recorder::RecordType::VideoFrameRef)) {
+        nexigen::recorder::VideoFrameRef reference{};
+        if (!nexigen::recorder::decode_video_frame_ref(payload, reference)) {
+            local.names_ok = false;
+            return true;
+        }
+        if (reference.stream_name_view() != "cam") {
+            local.names_ok = false;
+        }
+        if (reference.config_epoch != local.current_epoch) {
+            local.names_ok = false;
+        }
+        if (reference.config_epoch == 2U) {
+            local.epoch2_frame_seen = true;
+        }
+        ++local.frames;
+    }
+    return true;
+}
+
+/// @brief The first frame is preceded by an epoch declaration and an encoder
+///        restart writes a new declaration before its first frame.
+void test_video_declarations_and_epochs() {
+    const std::string root = temp_root() + "-video-declarations";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.video_frame_buffer_bytes = 8192;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.VideoDecl";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/camera", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    const std::vector<std::byte> frame(128, std::byte{0x22});
+    for (std::uint64_t epoch = 1; epoch <= 2; ++epoch) {
+        nexigen::recorder::VideoStreamConfig config{};
+        config.set_stream_name("cam");
+        config.codec =
+            static_cast<std::uint16_t>(epoch == 1U ? nexigen::recorder::VideoCodec::H265
+                                                   : nexigen::recorder::VideoCodec::H264);
+        config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
+        config.width = 64;
+        config.height = 48;
+        config.config_epoch = epoch;
+        for (std::uint64_t sequence = 0; sequence < 2U; ++sequence) {
+            nexigen::recorder::VideoFrameRef reference{};
+            reference.set_stream_name("cam");
+            reference.capture_mono_ns = epoch * 1'000'000U + sequence;
+            reference.source_sequence = sequence;
+            reference.config_epoch = epoch;
+            reference.codec = config.codec;
+            reference.bitstream = config.bitstream;
+            reference.width = config.width;
+            reference.height = config.height;
+            NX_CHECK(writer->append_video(*channel, config, reference, frame).has_value());
+        }
+    }
+    NX_CHECK(writer->close().has_value());
+
+    auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
+    NX_CHECK(reader.has_value());
+    if (!reader.has_value()) {
+        return;
+    }
+    VideoDeclState state{};
+    NX_CHECK(
+        reader->for_each(0U, false, 0U, 0U, false, visit_video_decl_record, &state).has_value());
+    NX_CHECK(!state.order.empty());
+    // @scenario recorder/video-storage#First frame is preceded by a declaration
+    NX_CHECK(!state.order.empty() &&
+             state.order.front() ==
+                 static_cast<std::uint16_t>(nexigen::recorder::RecordType::VideoStreamConfig));
+    NX_CHECK(state.declaration_before_first_frame);
+    NX_CHECK(state.declarations == 2U);
+    NX_CHECK(state.frames == 4U);
+    NX_CHECK(state.names_ok);
+    // @scenario recorder/video-storage#Encoder restart starts an epoch
+    NX_CHECK(state.epoch2_declaration_before_epoch2_frame);
+    std::filesystem::remove_all(root, error);
+}
+
+/// @brief Default CRC-off references carry no per-frame CRC, an arbitrary
+///        bitstream is stored verbatim, and the 64-bit source sequence survives.
+void test_video_reference_metadata_and_default_off() {
+    const std::string root = temp_root() + "-video-metadata";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    nexigen::recorder::StorageSettings settings{};
+    // @scenario recorder/video-storage#CRC off is the default
+    NX_CHECK(settings.video_crc == nexigen::recorder::VideoCrcMode::Off);
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.video_frame_buffer_bytes = 8192;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.VideoMeta";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/camera", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    nexigen::recorder::VideoStreamConfig config{};
+    config.set_stream_name("cam");
+    config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::H265);
+    config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
+    config.width = 33;
+    config.height = 17;
+    config.config_epoch = 7;
+    std::vector<std::byte> frame(257U);
+    for (std::size_t i = 0; i < frame.size(); ++i) {
+        frame[i] = static_cast<std::byte>((i * 37U + 11U) & 0xFFU);
+    }
+    constexpr std::uint64_t kSourceSequence = 0x1234'5678'9ABC'DEF0ULL;
+    nexigen::recorder::VideoFrameRef reference{};
+    reference.set_stream_name("cam");
+    reference.capture_mono_ns = 123'456'789ULL;
+    reference.source_sequence = kSourceSequence;
+    reference.config_epoch = 7;
+    reference.codec = config.codec;
+    reference.bitstream = config.bitstream;
+    reference.width = config.width;
+    reference.height = config.height;
+    NX_CHECK(writer->append_video(*channel, config, reference, frame).has_value());
+    NX_CHECK(writer->close().has_value());
+
+    auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
+    NX_CHECK(reader.has_value());
+    if (!reader.has_value()) {
+        return;
+    }
+    struct MetaState {
+        bool found{false};
+        nexigen::recorder::VideoFrameRef reference{};
+    } state{};
+    const auto visitor = [](void* context, const nexigen::recorder::RecordHeader& header,
+                            std::span<const std::byte> payload, std::uint64_t /*offset*/) {
+        auto& local = *static_cast<MetaState*>(context);
+        if (header.type !=
+            static_cast<std::uint16_t>(nexigen::recorder::RecordType::VideoFrameRef)) {
+            return true;
+        }
+        local.found = nexigen::recorder::decode_video_frame_ref(payload, local.reference);
+        return true;
+    };
+    NX_CHECK(reader->for_each(0U, false, 0U, 0U, false, visitor, &state).has_value());
+    NX_CHECK(state.found);
+    // @scenario recorder/video-storage#Source sequence survives
+    NX_CHECK(state.reference.source_sequence == kSourceSequence);
+    NX_CHECK(state.reference.vid_crc32c == 0U);
+    NX_CHECK(state.reference.capture_mono_ns == 123'456'789ULL);
+    NX_CHECK(state.reference.config_epoch == 7U);
+    NX_CHECK(state.reference.stream_name_view() == "cam");
+    const auto bytes = reader->read_video(state.reference);
+    // @scenario recorder/video-storage#Encoder output is opaque bytes
+    NX_CHECK(bytes.has_value());
+    if (bytes.has_value()) {
+        NX_CHECK(*bytes == frame);
+    }
+    std::filesystem::remove_all(root, error);
+}
+
+/// @brief Stream names survive text/format/JSON round-trips and hostile JSON
+///        leaves video value objects unchanged without throwing.
+void test_video_name_roundtrip_and_hostile_json() {
+    using namespace nexigen::recorder;
+
+    VideoStreamConfig config{};
+    config.set_stream_name("up_right_front_cam");
+    config.codec = static_cast<std::uint16_t>(VideoCodec::H265);
+    config.bitstream = static_cast<std::uint16_t>(BitstreamFormat::AnnexB);
+    config.width = 1920U;
+    config.height = 1080U;
+    config.timebase_num = 1U;
+    config.timebase_den = 30U;
+    config.config_epoch = 9U;
+    config.extradata_size = 4U;
+    config.extradata[0] = 0x01U;
+    config.extradata[3] = 0x04U;
+    VideoFrameRef reference{};
+    reference.set_stream_name("up_right_front_cam");
+    reference.vid_segment_seq = 3U;
+    reference.vid_offset = 4096U;
+    reference.vid_size = 1024U;
+    reference.vid_crc32c = 0xABCDU;
+    reference.codec = static_cast<std::uint16_t>(VideoCodec::H265);
+    reference.bitstream = static_cast<std::uint16_t>(BitstreamFormat::AnnexB);
+    reference.width = 1920U;
+    reference.height = 1080U;
+    reference.capture_mono_ns = 99U;
+    reference.source_sequence = 5U;
+    reference.config_epoch = 9U;
+
+    // @scenario recorder/video-storage#Name round-trips through text and JSON
+    NX_CHECK(config.to_string().find("up_right_front_cam") != std::string::npos);
+    NX_CHECK(std::format("{}", config) == config.to_string());
+    const nlohmann::json config_json = config;
+    VideoStreamConfig config_back{};
+    from_json(config_json, config_back);
+    NX_CHECK(config_back.stream_name_view() == "up_right_front_cam");
+    NX_CHECK(config_back.codec == config.codec);
+    NX_CHECK(config_back.bitstream == config.bitstream);
+    NX_CHECK(config_back.width == config.width && config_back.height == config.height);
+    NX_CHECK(config_back.timebase_num == config.timebase_num &&
+             config_back.timebase_den == config.timebase_den);
+    NX_CHECK(config_back.config_epoch == config.config_epoch);
+    NX_CHECK(config_back.extradata[0] == 0x01U && config_back.extradata[3] == 0x04U);
+    NX_CHECK(reference.to_string().find("up_right_front_cam") != std::string::npos);
+    NX_CHECK(std::format("{}", reference) == reference.to_string());
+    const nlohmann::json reference_json = reference;
+    VideoFrameRef reference_back{};
+    from_json(reference_json, reference_back);
+    NX_CHECK(reference_back.stream_name_view() == "up_right_front_cam");
+    NX_CHECK(reference_back.vid_segment_seq == reference.vid_segment_seq);
+    NX_CHECK(reference_back.vid_offset == reference.vid_offset);
+    NX_CHECK(reference_back.vid_size == reference.vid_size);
+    NX_CHECK(reference_back.vid_crc32c == reference.vid_crc32c);
+    NX_CHECK(reference_back.capture_mono_ns == reference.capture_mono_ns);
+    NX_CHECK(reference_back.source_sequence == reference.source_sequence);
+    NX_CHECK(reference_back.config_epoch == reference.config_epoch);
+
+    // @scenario recorder/video-storage#Hostile JSON is ignored
+    VideoStreamConfig hostile_config = config_back;
+    from_json(nlohmann::json{{"stream_name", 7},
+                             {"width", "bad"},
+                             {"codec", false},
+                             {"config_epoch", "x"},
+                             {"extradata", "bad"}},
+              hostile_config);
+    NX_CHECK(hostile_config.stream_name_view() == "up_right_front_cam");
+    NX_CHECK(hostile_config.width == config.width);
+    NX_CHECK(hostile_config.codec == config.codec);
+    NX_CHECK(hostile_config.config_epoch == config.config_epoch);
+    NX_CHECK(hostile_config.extradata_size == config.extradata_size);
+    from_json(nlohmann::json::array(), hostile_config);
+    NX_CHECK(hostile_config.stream_name_view() == "up_right_front_cam");
+    VideoFrameRef hostile_reference = reference_back;
+    from_json(nlohmann::json{{"stream_name", false},
+                             {"vid_offset", "bad"},
+                             {"source_sequence", 1.5},
+                             {"vid_crc32c", -1}},
+              hostile_reference);
+    NX_CHECK(hostile_reference.stream_name_view() == "up_right_front_cam");
+    NX_CHECK(hostile_reference.vid_offset == reference.vid_offset);
+    NX_CHECK(hostile_reference.source_sequence == reference.source_sequence);
+    NX_CHECK(hostile_reference.vid_crc32c == reference.vid_crc32c);
+    from_json(nlohmann::json::array(), hostile_reference);
+    NX_CHECK(hostile_reference.stream_name_view() == "up_right_front_cam");
+}
+
+/// @brief A sequence jump inside one epoch emits one explicit gap record with
+///        the first lost sequence and lost count.
+void test_video_gap_payload_contract() {
+    const std::string root = temp_root() + "-video-gap-payload";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.video_frame_buffer_bytes = 8192;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.VideoGap";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/camera", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    nexigen::recorder::VideoStreamConfig config{};
+    config.set_stream_name("cam");
+    config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::H265);
+    config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
+    config.width = 64;
+    config.height = 64;
+    config.config_epoch = 1;
+    const std::vector<std::byte> frame(64, std::byte{0x44});
+    for (const std::uint64_t sequence : {0ULL, 3ULL}) {
+        nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("cam");
+        reference.source_sequence = sequence;
+        reference.capture_mono_ns = 1'000U + sequence * 1'000U;
+        reference.config_epoch = 1;
+        NX_CHECK(writer->append_video(*channel, config, reference, frame).has_value());
+    }
+    NX_CHECK(writer->close().has_value());
+
+    auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
+    NX_CHECK(reader.has_value());
+    if (!reader.has_value()) {
+        return;
+    }
+    struct GapState {
+        bool found{false};
+        nexigen::recorder::GapMarkerPayload gap{};
+    } state{};
+    const auto visitor = [](void* context, const nexigen::recorder::RecordHeader& header,
+                            std::span<const std::byte> payload, std::uint64_t /*offset*/) {
+        auto& local = *static_cast<GapState*>(context);
+        if (header.type != static_cast<std::uint16_t>(nexigen::recorder::RecordType::GapMarker) ||
+            payload.size() != sizeof(nexigen::recorder::GapMarkerPayload)) {
+            return true;
+        }
+        std::memcpy(&local.gap, payload.data(), sizeof(local.gap));
+        local.found = true;
+        return true;
+    };
+    NX_CHECK(reader->for_each(0U, false, 0U, 0U, false, visitor, &state).has_value());
+    // @scenario recorder/video-storage#Lost frames produce a gap record
+    NX_CHECK(state.found);
+    NX_CHECK(state.gap.first_lost_sequence == 1U);
+    NX_CHECK(state.gap.lost_count == 2U);
+    NX_CHECK(state.gap.reason ==
+             static_cast<std::uint16_t>(nexigen::recorder::GapReason::StreamDiscontinuity));
+    std::filesystem::remove_all(root, error);
+}
+
+/// @brief Recording works for every codec tag without a media dependency.
+void test_video_every_codec_tag_records() {
+    const std::string root = temp_root() + "-video-codecs";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    const std::string recorder_cmake =
+        read_text_file(repository_root() / "src/recorder/CMakeLists.txt");
+    NX_CHECK(recorder_cmake.find("nexigen_media") == std::string::npos);
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.video_frame_buffer_bytes = 8192;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.VideoCodecs";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/camera", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    const std::vector<std::byte> frame(64, std::byte{0x5A});
+    std::uint64_t epoch = 1;
+    for (const auto& entry : nexigen::core::EnumTraits<nexigen::recorder::VideoCodec>::entries) {
+        nexigen::recorder::VideoStreamConfig config{};
+        config.set_stream_name("cam");
+        config.codec = static_cast<std::uint16_t>(entry.value);
+        config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::Raw);
+        config.width = 8;
+        config.height = 8;
+        config.config_epoch = epoch++;
+        nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("cam");
+        reference.capture_mono_ns = epoch * 1'000U;
+        reference.source_sequence = 0;
+        reference.config_epoch = config.config_epoch;
+        reference.codec = config.codec;
+        reference.bitstream = config.bitstream;
+        reference.width = config.width;
+        reference.height = config.height;
+        NX_CHECK(writer->append_video(*channel, config, reference, frame).has_value());
+    }
+    NX_CHECK(writer->close().has_value());
+
+    auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
+    NX_CHECK(reader.has_value());
+    if (!reader.has_value()) {
+        return;
+    }
+    std::vector<std::uint16_t> stored{};
+    const auto visitor = [](void* context, const nexigen::recorder::RecordHeader& header,
+                            std::span<const std::byte> payload, std::uint64_t /*offset*/) {
+        if (header.type !=
+            static_cast<std::uint16_t>(nexigen::recorder::RecordType::VideoFrameRef)) {
+            return true;
+        }
+        nexigen::recorder::VideoFrameRef reference{};
+        if (nexigen::recorder::decode_video_frame_ref(payload, reference)) {
+            static_cast<std::vector<std::uint16_t>*>(context)->push_back(reference.codec);
+        }
+        return true;
+    };
+    NX_CHECK(reader->for_each(0U, false, 0U, 0U, false, visitor, &stored).has_value());
+    // @scenario recorder/video-storage#No media dependency
+    NX_CHECK(stored.size() ==
+             nexigen::core::EnumTraits<nexigen::recorder::VideoCodec>::entries.size());
+    for (const auto& entry : nexigen::core::EnumTraits<nexigen::recorder::VideoCodec>::entries) {
+        const auto codec = static_cast<std::uint16_t>(entry.value);
+        NX_CHECK(std::find(stored.begin(), stored.end(), codec) != stored.end());
+    }
     std::filesystem::remove_all(root, error);
 }

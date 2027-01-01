@@ -170,6 +170,7 @@ void test_identity() {
     claim.pid = static_cast<std::uint32_t>(::getpid());
     claim.uid = ::getuid();
     // @scenario phm/identity#A matching UID is accepted
+    // @scenario core/app-id#Health identity remains separately verified
     NX_CHECK(phm::checkpoint_claim_verdict(claim, ::getuid()).verified);
     NX_CHECK(!phm::checkpoint_claim_verdict(claim, ::getuid() + 1U).verified);
     phm::CheckpointClaim missing = claim;

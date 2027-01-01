@@ -2,20 +2,28 @@
 // (change raise-aggregate-coverage, task 3.1). The valid JSON/ARXML loads are
 // covered by the exec CLI suite; this unit test drives the malformed-document
 // branches deterministically.
+#include <array>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <unistd.h>
+#include <utility>
+
+#include <nlohmann/json.hpp>
 
 #include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace exec = nexigen::exec;
+namespace core = nexigen::core;
 
 namespace {
 
@@ -67,12 +75,38 @@ void remove_tree(const std::string& path) {
 }
 
 void test_detect() {
+    // @scenario exec/manifest-accessor#Extension selects ARXML
     NX_CHECK(exec::ManifestAccessor::detect("x.arxml", "{}") == exec::ManifestFormat::Arxml);
     NX_CHECK(exec::ManifestAccessor::detect("x.xml", "{}") == exec::ManifestFormat::Arxml);
+    // @scenario exec/manifest-accessor#JSON remains the default
     NX_CHECK(exec::ManifestAccessor::detect("x.json", "{}") == exec::ManifestFormat::Json);
     NX_CHECK(exec::ManifestAccessor::detect("x", "  \n{") == exec::ManifestFormat::Json);
     NX_CHECK(exec::ManifestAccessor::detect("x", "  \n<") == exec::ManifestFormat::Arxml);
     NX_CHECK(exec::ManifestAccessor::detect("x", "   ") == exec::ManifestFormat::Json);
+}
+
+void test_format_roundtrip() {
+    const std::array<std::pair<exec::ManifestFormat, std::string_view>, 2> formats{{
+        {exec::ManifestFormat::Json, "Json"},
+        {exec::ManifestFormat::Arxml, "Arxml"},
+    }};
+    for (const auto& [value, canonical] : formats) {
+        const std::string_view text = exec::to_string(value);
+        // @scenario exec/manifest-accessor#Format round-trips
+        NX_CHECK(text == canonical);
+        exec::ManifestFormat parsed = std::bit_cast<exec::ManifestFormat>(
+            static_cast<std::underlying_type_t<exec::ManifestFormat>>(0xff));
+        NX_CHECK(exec::from_string(text, parsed));
+        NX_CHECK(parsed == value);
+        NX_CHECK(std::format("{}", value) == text);
+        nlohmann::json json;
+        exec::to_json(json, value);
+        NX_CHECK(json.is_string());
+        NX_CHECK(json.get<std::string>() == canonical);
+        exec::ManifestFormat from_json_value = exec::ManifestFormat::Json;
+        exec::from_json(json, from_json_value);
+        NX_CHECK(from_json_value == value);
+    }
 }
 
 void test_arxml_rich_document() {
@@ -153,6 +187,7 @@ void test_arxml_rich_document() {
     const auto loaded = exec::ManifestAccessor::load(path, manifest);
     NX_CHECK(loaded.has_value());
     if (loaded.has_value()) {
+        // @scenario exec/manifest-accessor#Nested elements parse
         NX_CHECK(manifest.apps.size() == 3U);
         if (!manifest.apps.empty()) {
             const exec::AppSpec& app = manifest.apps.front();
@@ -193,6 +228,7 @@ void test_malformed_suite_documents() {
     NX_CHECK(suite_load_fails(write_file(dir, "bad-self-close.arxml", "<SUITE-MANIFEST/ x>")));
     NX_CHECK(suite_load_fails(write_file(dir, "trailing.arxml", std::string(root) + "garbage")));
     NX_CHECK(suite_load_fails(write_file(dir, "wrong-root.arxml", "<MACHINE-MANIFEST/>")));
+    // @scenario exec/manifest-accessor#Validation still applies
     NX_CHECK(suite_load_fails(
         write_file(dir, "namespaced.arxml",
                    "<nx:SUITE-MANIFEST><nx:VERSION>1</nx:VERSION></nx:SUITE-MANIFEST>")));
@@ -291,6 +327,53 @@ void test_machine_resolution_and_validation() {
     remove_tree(dir);
 }
 
+void test_machine_load_errors() {
+    const std::string dir = temp_dir();
+    exec::MachineManifest malformed;
+    const core::Status malformed_status = exec::ManifestAccessor::load_machine(
+        write_file(dir, "mismatched.arxml", "<MACHINE-MANIFEST><MACHINES></MACHINE-MANIFEST>"),
+        malformed);
+    bool malformed_invalid = false;
+    if (!malformed_status.has_value()) {
+        malformed_invalid = malformed_status.error() == core::ErrorCode::InvalidArgument;
+    }
+    // @scenario exec/manifest-accessor#Malformed machine is rejected
+    NX_CHECK(malformed_invalid);
+
+    const std::string unresolved = R"(<?xml version="1.0"?>
+<MACHINE-MANIFEST>
+  <MACHINES>
+    <MACHINE>
+      <NAME>Host</NAME>
+      <FUNCTION-GROUPS>
+        <FUNCTION-GROUP>
+          <NAME>demo</NAME>
+          <ID>FG_Demo</ID>
+          <STATES><STATE>Off</STATE><STATE>Running</STATE></STATES>
+        </FUNCTION-GROUP>
+      </FUNCTION-GROUPS>
+      <PROCESSES>
+        <PROCESS>
+          <NAME>app</NAME>
+          <EXECUTABLE>/bin/true</EXECUTABLE>
+          <FUNCTION-GROUP-REF>/Host/FunctionGroups/Missing</FUNCTION-GROUP-REF>
+        </PROCESS>
+      </PROCESSES>
+    </MACHINE>
+  </MACHINES>
+</MACHINE-MANIFEST>
+)";
+    exec::MachineManifest unresolved_manifest;
+    const core::Status unresolved_status = exec::ManifestAccessor::load_machine(
+        write_file(dir, "unresolved.arxml", unresolved), unresolved_manifest);
+    bool unresolved_invalid = false;
+    if (!unresolved_status.has_value()) {
+        unresolved_invalid = unresolved_status.error() == core::ErrorCode::InvalidArgument;
+    }
+    NX_CHECK(unresolved_invalid);
+    remove_tree(dir);
+}
+
 void test_json_and_read_errors() {
     const std::string dir = temp_dir();
     NX_CHECK(suite_load_fails(dir + "/absent.json"));
@@ -303,11 +386,13 @@ void test_json_and_read_errors() {
 
 int main() {
     test_detect();
+    test_format_roundtrip();
     test_arxml_rich_document();
     test_malformed_suite_documents();
     test_malformed_machine_documents();
     test_parser_edge_branches();
     test_machine_resolution_and_validation();
+    test_machine_load_errors();
     test_json_and_read_errors();
     std::printf("manifest_accessor: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

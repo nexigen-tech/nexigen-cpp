@@ -55,9 +55,14 @@ std::int64_t days_from_utc_ns(std::int64_t utc_ns) noexcept {
 CivilTime civil_from_utc_ns(std::int64_t utc_ns) noexcept {
     CivilTime ct{};
     const std::int64_t days = days_from_utc_ns(utc_ns);
-    const std::int64_t sec_of_day = floordiv(utc_ns - days * ns_per_day, ns_per_sec);
-    const std::uint32_t ns_in_sec =
-        static_cast<std::uint32_t>(utc_ns - days * ns_per_day - sec_of_day * ns_per_sec);
+    // Work from the non-negative remainder so INT64_MIN never multiplies
+    // days by ns_per_day and overflows before the field split.
+    std::int64_t remainder = utc_ns % ns_per_day;
+    if (remainder < 0) {
+        remainder += ns_per_day;
+    }
+    const std::int64_t sec_of_day = remainder / ns_per_sec;
+    const std::uint32_t ns_in_sec = static_cast<std::uint32_t>(remainder % ns_per_sec);
     civil_from_days(days, ct.year, ct.month, ct.day);
     ct.hour = static_cast<std::uint8_t>(sec_of_day / 3600);
     ct.minute = static_cast<std::uint8_t>((sec_of_day % 3600) / 60);

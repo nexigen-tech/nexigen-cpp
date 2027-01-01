@@ -329,6 +329,7 @@ void test_file_sink_skipped_line() {
         NX_CHECK(emitted.error() == ErrorCode::SystemError);
     }
     // @scenario logging/file-logger#Unrepresentable line is skipped and reported
+    // @scenario logging/logger-concept#File overflow increments the count
     NX_CHECK(sink.skipped_records() == 1U); // cumulative overflow count
     const Status first = sink.flush();
     // @scenario logging/file-logger#Flush surfaces a skipped line

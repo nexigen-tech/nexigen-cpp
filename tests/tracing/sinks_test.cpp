@@ -13,6 +13,7 @@
 
 namespace {
 
+// @scenario tracing/tracer-concepts#Conforming sinks satisfy the concept
 static_assert(tracing::concepts::TraceSink<tracing::ConsoleTraceSink>);
 static_assert(tracing::concepts::TraceSink<tracing::JsonFileTraceSink>);
 static_assert(tracing::concepts::TraceSink<tracing::ChromeTraceSink>);
@@ -20,6 +21,31 @@ static_assert(tracing::concepts::TraceSink<tracing::NullTraceSink>);
 static_assert(tracing::concepts::TraceSink<tracing::CompositeTraceSink<>>);
 static_assert(tracing::concepts::TraceSink<
               tracing::CompositeTraceSink<tracing::ConsoleTraceSink, tracing::NullTraceSink>>);
+
+template <class T>
+concept HasTracingSinkFromJson =
+    requires(const nlohmann::json& json, T& value) { tracing::from_json(json, value); };
+// @scenario tracing/trace-sinks#Live sinks render diagnostics and refuse deserialization
+static_assert(!HasTracingSinkFromJson<tracing::ConsoleTraceSink>);
+static_assert(!HasTracingSinkFromJson<tracing::JsonFileTraceSink>);
+static_assert(!HasTracingSinkFromJson<tracing::ChromeTraceSink>);
+static_assert(!HasTracingSinkFromJson<tracing::NullTraceSink>);
+static_assert(!HasTracingSinkFromJson<tracing::CompositeTraceSink<>>);
+static_assert(!HasTracingSinkFromJson<
+              tracing::CompositeTraceSink<tracing::ConsoleTraceSink, tracing::NullTraceSink>>);
+
+[[nodiscard]] std::filesystem::path sinks_test_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
 
 /// Count this process's open descriptors; the directory iterator's own fd is
 /// included in both samples, so before/after comparisons cancel it out.
@@ -147,6 +173,7 @@ void test_sinks_console() {
     {
         // Content through a pipe fixture: one line per span carrying ids,
         // parent, kind, status, name, duration, and every attribute.
+        // @scenario tracing/trace-sinks#Console lines carry span identity and detail
         const std::string line = capture_console(crafted_record(1'000'000'000ULL, "query"));
         NX_CHECK(line.find("[trace 0123456789abcdef]") != std::string::npos);
         NX_CHECK(line.find("span=fedcba9876543210") != std::string::npos);
@@ -218,6 +245,7 @@ void test_sinks_console() {
         // destination that can never block (a pipe would fill after ~460
         // lines with no reader).
         {
+            // @scenario tracing/trace-sinks#Console rendering allocates nothing per record
             const std::size_t arena_before = arena_used();
             const std::size_t heap_before = heap_in_use();
             const int devnull = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
@@ -235,6 +263,7 @@ void test_sinks_console() {
         // Closed descriptor: SystemError without abort; the sink stays
         // usable for error reporting (a follow-up call returns again).
         {
+            // @scenario tracing/trace-sinks#Write failures surface without abort
             const int stale = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
             NX_CHECK(stale >= 0);
             static_cast<void>(::close(stale));
@@ -313,6 +342,12 @@ template <typename HourMidUtc, typename MonoForUtc>
 void test_sinks_nonfinite_double(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc);
 template <typename HourMidUtc, typename MonoForUtc>
 void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc);
+void test_sinks_jsonl_monotonic_source_of_truth();
+void test_sinks_jsonl_typed_attributes();
+void test_sinks_jsonl_app_field();
+void test_sinks_jsonl_legacy_reader();
+void test_sinks_chrome_cross_thread();
+void test_sinks_complexity();
 
 void test_sinks() {
     std::error_code cleanup_error;
@@ -366,6 +401,18 @@ void test_sinks() {
     test_sinks_nonfinite_double(hour_mid_utc, mono_for_utc);
 
     test_sinks_composite(hour_mid_utc, mono_for_utc);
+
+    test_sinks_jsonl_monotonic_source_of_truth();
+
+    test_sinks_jsonl_typed_attributes();
+
+    test_sinks_jsonl_app_field();
+
+    test_sinks_jsonl_legacy_reader();
+
+    test_sinks_chrome_cross_thread();
+
+    test_sinks_complexity();
 }
 
 template <typename HourMidUtc, typename MonoForUtc>
@@ -388,6 +435,7 @@ void test_sinks_jsonl_basic(const chrono::CivilTime& now_civil, const HourMidUtc
         const std::string content = read_file(path.c_str());
         NX_CHECK(!content.empty());
         // One parseable JSON object per line; each field round-trips.
+        // @scenario tracing/trace-sinks#One parseable JSON object per span per line
         std::size_t line_start = 0;
         std::size_t lines = 0;
         nlohmann::json parsed{};
@@ -422,6 +470,7 @@ void test_sinks_jsonl_basic(const chrono::CivilTime& now_civil, const HourMidUtc
         NX_CHECK(parsed.at("file").get<std::string>() == "engine.cpp");
         NX_CHECK(parsed.at("line").get<std::uint32_t>() == 77);
         // ISO-8601 shape: YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ (30 chars).
+        // @scenario tracing/trace-sinks#Timestamps render in UTC ISO-8601 shape
         const std::string start_iso = parsed.at("start").get<std::string>();
         const std::string end_iso = parsed.at("end").get<std::string>();
         NX_CHECK(iso_shape(start_iso));
@@ -504,6 +553,7 @@ void test_sinks_jsonl_overflow(const HourMidUtc& hour_mid_utc, const MonoForUtc&
         static_cast<void>(big.attributes[0].store(
             "payload", std::string_view(huge_payload, sizeof huge_payload)));
         big.attribute_count = 1;
+        // @scenario tracing/trace-sinks#Scratch overflow discards the line and counts it
         const core::Status overflow = sink.on_event(big);
         NX_CHECK(!overflow.has_value() && overflow.error() == core::ErrorCode::BufferFull);
         NX_CHECK(sink.to_string().find("discarded_lines=1") != std::string::npos);
@@ -547,6 +597,7 @@ void test_sinks_jsonl_rotation(const HourMidUtc& hour_mid_utc, const MonoForUtc&
         // Hourly: two crafted spans in different UTC hours → two files, the
         // name embedding each span's hour; contents land in their window's
         // file.
+        // @scenario tracing/trace-sinks#Rotation files are named by their UTC window
         const std::string prefix = std::string(sink_tmp_dir) + "/jsonl-rot";
         for (const auto policy :
              {tracing::RotationPolicy::Hourly, tracing::RotationPolicy::Daily}) {
@@ -598,6 +649,7 @@ void test_sinks_jsonl_rotation(const HourMidUtc& hour_mid_utc, const MonoForUtc&
 
         // None: all spans land in the single configured file for the
         // sink's lifetime.
+        // @scenario tracing/trace-sinks#Rotation can be disabled
         const std::string single = std::string(sink_tmp_dir) + "/jsonl-single.jsonl";
         static_cast<void>(::unlink(single.c_str()));
         tracing::JsonFileTraceSinkConfig none_config{};
@@ -630,6 +682,7 @@ void test_sinks_jsonl_rate_limit(const HourMidUtc& hour_mid_utc, const MonoForUt
         tracing::JsonFileTraceSink sink{config};
         NX_CHECK(sink.start().has_value());
         const std::uint64_t w0 = mono_for_utc(hour_mid_utc(0));
+        // @scenario tracing/trace-sinks#Rate limiting drops with an exact summary
         // Two in-budget spans.
         NX_CHECK(sink.on_event(crafted_record(w0, "budget-1")).has_value());
         NX_CHECK(sink.on_event(crafted_record(w0 + 1'000, "budget-2")).has_value());
@@ -670,6 +723,7 @@ void test_sinks_jsonl_rate_limit(const HourMidUtc& hour_mid_utc, const MonoForUt
 
         // A scratch overflow must not consume the rate budget: the next small
         // record is written, and only the following one is dropped.
+        // @scenario tracing/trace-sinks#A failed write does not consume rate budget
         const std::string retry_path = std::string(sink_tmp_dir) + "/jsonl-rate-retry.jsonl";
         static_cast<void>(::unlink(retry_path.c_str()));
         tracing::JsonFileTraceSinkConfig retry_config{};
@@ -693,6 +747,7 @@ void test_sinks_jsonl_rate_limit(const HourMidUtc& hour_mid_utc, const MonoForUt
         NX_CHECK(retry_content.find("over-budget") == std::string::npos);
 
         // Unthrottled sinks write everything and no summaries appear.
+        // @scenario tracing/trace-sinks#Unthrottled sinks write everything
         const std::string all_path = std::string(sink_tmp_dir) + "/jsonl-all.jsonl";
         static_cast<void>(::unlink(all_path.c_str()));
         tracing::JsonFileTraceSinkConfig all_config{};
@@ -715,6 +770,7 @@ template <typename HourMidUtc, typename MonoForUtc>
 void test_sinks_jsonl_open_failure(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc) {
     // ---- JsonFileTraceSink: open failure surfaces (task 7.2) -----------
     {
+        // @scenario tracing/trace-sinks#Open and write failures are visible
         tracing::JsonFileTraceSinkConfig config{};
         config.path = std::string(sink_tmp_dir) + "/missing-dir/x.jsonl";
         tracing::JsonFileTraceSink sink{config};
@@ -735,6 +791,7 @@ void test_sinks_config_diagnostics() {
     {
         // RotationPolicy: names round-trip, out-of-range renders Unknown,
         // hostile JSON leaves values, format honors width/alignment.
+        // @scenario tracing/trace-sinks#RotationPolicy follows the enum contract
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::None) == "None");
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::Hourly) == "Hourly");
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::Daily) == "Daily");
@@ -761,6 +818,7 @@ void test_sinks_config_diagnostics() {
         NX_CHECK(std::format("{:*<8}", tracing::RotationPolicy::Hourly) == "Hourly**");
 
         // The config round-trips every field under JSON_NOEXCEPTION=1.
+        // @scenario tracing/trace-sinks#Sink configs round-trip through JSON
         const tracing::JsonFileTraceSinkConfig config{
             "/tmp/x.jsonl", "controller", tracing::RotationPolicy::Hourly, 100, 500'000'000};
         NX_CHECK(config.to_string() == tracing::to_string(config));
@@ -821,6 +879,7 @@ void test_sinks_chrome() {
         sink.stop();
 
         // The whole file parses as ONE JSON object (header/footer exact).
+        // @scenario tracing/trace-sinks#The file parses as one Chrome trace object
         const std::string content = read_file(path.c_str());
         NX_CHECK(content.find("{\"traceEvents\":[") == 0U);   // starts with header
         NX_CHECK(content.rfind("]}") == content.size() - 3U); // ends with ]}
@@ -833,6 +892,7 @@ void test_sinks_chrome() {
         NX_CHECK(events.is_array() && events.size() == 3); // one event per span
 
         // Complete-event fields: ph/name/cat/ts/dur/pid/tid/args.
+        // @scenario tracing/trace-sinks#Events carry complete-event fields
         const nlohmann::json& first = events[0];
         NX_CHECK(first.at("ph").get<std::string>() == "X");
         NX_CHECK(first.at("name").get<std::string>() == "parent-span");
@@ -853,6 +913,7 @@ void test_sinks_chrome() {
         // Later events: non-negative relative ts, dur == end-minus-start at
         // µs truncation, cross-event id coherence (the child carries the
         // parent's trace and span ids in args).
+        // @scenario tracing/trace-sinks#Timestamps are relative to the first event
         const nlohmann::json& second = events[1];
         const std::uint64_t child_ts = second.at("ts").get<std::uint64_t>();
         const std::uint64_t later_ts = events[2].at("ts").get<std::uint64_t>();
@@ -1036,6 +1097,7 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
         static_cast<void>(::unlink(path.c_str()));
         tracing::JsonFileTraceSinkConfig file_config{};
         file_config.path = path;
+        // @scenario tracing/trace-sinks#Every member receives the same record
         tracing::CompositeTraceSink<tracing::ConsoleTraceSink, tracing::JsonFileTraceSink,
                                     tracing::NullTraceSink>
             composite{tracing::ConsoleTraceSink{fds[1]}, tracing::JsonFileTraceSink{file_config},
@@ -1064,6 +1126,7 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
 
         // A failing FIRST member does not starve the rest; the composite
         // surfaces the first error after all members were attempted.
+        // @scenario tracing/trace-sinks#A failing member does not starve the rest
         tracing::CompositeTraceSink<FailingOnSpanSink, CountingSink> mixed{FailingOnSpanSink{},
                                                                            CountingSink{}};
         NX_CHECK(mixed.start().has_value());
@@ -1079,6 +1142,7 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
         // A duplicated member type is legal for INDEX access (distinct
         // members); the TYPE access on it is a compile error (pinned by the
         // documented scratch-TU check at the top of this suite).
+        // @scenario tracing/trace-sinks#Members are reachable by index and type
         tracing::CompositeTraceSink<tracing::NullTraceSink, tracing::NullTraceSink> dupes{};
         NX_CHECK(&dupes.get<0>() != &dupes.get<1>()); // two distinct members
         static_assert(tracing::CompositeTraceSink<tracing::NullTraceSink>::size == 1);
@@ -1094,6 +1158,299 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
         NX_CHECK(j.at("members").get<int>() == 1);
         // Out-of-range index / absent type fail at compile time: pinned by
         // the documented scratch-TU check at the top of this suite.
+    }
+}
+
+void test_sinks_jsonl_monotonic_source_of_truth() {
+    // @scenario tracing/trace-sinks#Monotonic instants are the source of truth
+    chrono::TimeBaseClock::detach();
+    const std::string path_a = std::string(sink_tmp_dir) + "/jsonl-mono-a.jsonl";
+    const std::string path_b = std::string(sink_tmp_dir) + "/jsonl-mono-b.jsonl";
+    static_cast<void>(::unlink(path_a.c_str()));
+    static_cast<void>(::unlink(path_b.c_str()));
+    constexpr std::uint64_t mono_start = 2'000'000'000ULL;
+    constexpr std::int64_t one_hour_ns = 3'600'000'000'000LL;
+
+    auto write_and_parse = [&](std::string_view suffix, std::int64_t offset,
+                               const std::string& path) {
+        chrono::TimeBaseClock::detach();
+        const std::string name = nexigen::tests::publish_test_time_base(suffix, offset, true);
+        NX_CHECK(!name.empty());
+        tracing::JsonFileTraceSinkConfig config{};
+        config.path = path;
+        tracing::JsonFileTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        const tracing::SpanRecord record = crafted_record(mono_start, "mono-truth");
+        NX_CHECK(sink.on_event(record).has_value());
+        NX_CHECK(sink.flush().has_value());
+        sink.stop();
+        return parse_json_noexcept(read_file(path.c_str()));
+    };
+
+    const nlohmann::json first = write_and_parse("mono-cal-a", one_hour_ns, path_a);
+    const nlohmann::json second = write_and_parse("mono-cal-b", one_hour_ns * 2, path_b);
+    NX_CHECK(!first.is_discarded() && first.is_object());
+    NX_CHECK(!second.is_discarded() && second.is_object());
+    if (first.is_object() && second.is_object()) {
+        char start_a[31]{};
+        char end_a[31]{};
+        char start_b[31]{};
+        char end_b[31]{};
+        const std::int64_t offset_a = one_hour_ns;
+        const std::int64_t offset_b = one_hour_ns * 2;
+        chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono_start) + offset_a, start_a);
+        chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono_start + 1'500U) + offset_a,
+                                      end_a);
+        chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono_start) + offset_b, start_b);
+        chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono_start + 1'500U) + offset_b,
+                                      end_b);
+        NX_CHECK(first.at("start").get<std::string>() == std::string_view(start_a, 30U));
+        NX_CHECK(first.at("end").get<std::string>() == std::string_view(end_a, 30U));
+        NX_CHECK(second.at("start").get<std::string>() == std::string_view(start_b, 30U));
+        NX_CHECK(second.at("end").get<std::string>() == std::string_view(end_b, 30U));
+        NX_CHECK(first.at("start").get<std::string>() != second.at("start").get<std::string>());
+        NX_CHECK(first.at("start_mono_ns").get<std::uint64_t>() == mono_start);
+        NX_CHECK(first.at("end_mono_ns").get<std::uint64_t>() == mono_start + 1'500U);
+        NX_CHECK(second.at("start_mono_ns").get<std::uint64_t>() == mono_start);
+        NX_CHECK(second.at("end_mono_ns").get<std::uint64_t>() == mono_start + 1'500U);
+    }
+    ::unlink(path_a.c_str());
+    ::unlink(path_b.c_str());
+    chrono::TimeBaseClock::detach();
+    nexigen::tests::install_test_time_base();
+}
+
+void verify_typed_numeric_line(const std::string& line) {
+    const nlohmann::json document = parse_json_noexcept(line);
+    NX_CHECK(!document.is_discarded());
+    NX_CHECK(document.is_object());
+    if (!document.is_object()) {
+        return;
+    }
+    const nlohmann::json& attrs = document.at("attributes");
+    NX_CHECK(attrs.is_array());
+    NX_CHECK(attrs.size() == 4U);
+    if (!attrs.is_array() || attrs.size() != 4U) {
+        return;
+    }
+    NX_CHECK(attrs[0].at("type").get<std::string>() == "Int64");
+    NX_CHECK(attrs[0].at("value").is_number_integer());
+    NX_CHECK(attrs[0].at("value").get<std::int64_t>() == -7);
+    NX_CHECK(attrs[1].at("type").get<std::string>() == "Uint64");
+    NX_CHECK(attrs[1].at("value").is_number_unsigned());
+    NX_CHECK(attrs[1].at("value").get<std::uint64_t>() == 42U);
+    NX_CHECK(attrs[2].at("type").get<std::string>() == "Double");
+    NX_CHECK(attrs[2].at("value").get<double>() == 2.5);
+    NX_CHECK(attrs[3].at("type").get<std::string>() == "Bool");
+    NX_CHECK(attrs[3].at("value").is_boolean());
+    NX_CHECK(!attrs[3].at("value").get<bool>());
+}
+
+void verify_typed_string_line(const std::string& line, const std::string& escaped) {
+    const nlohmann::json document = parse_json_noexcept(line);
+    NX_CHECK(!document.is_discarded());
+    NX_CHECK(document.is_object());
+    if (!document.is_object()) {
+        return;
+    }
+    const nlohmann::json& attrs = document.at("attributes");
+    NX_CHECK(attrs.is_array());
+    NX_CHECK(attrs.size() == 1U);
+    if (!attrs.is_array() || attrs.size() != 1U) {
+        return;
+    }
+    NX_CHECK(attrs[0].at("type").get<std::string>() == "String");
+    NX_CHECK(attrs[0].at("value").is_string());
+    NX_CHECK(attrs[0].at("value").get<std::string>() == escaped);
+}
+
+void test_sinks_jsonl_typed_attributes() {
+    // @scenario tracing/trace-sinks#Attribute values serialize by their packed type
+    const std::string path = std::string(sink_tmp_dir) + "/jsonl-typed-attrs.jsonl";
+    static_cast<void>(::unlink(path.c_str()));
+    tracing::JsonFileTraceSinkConfig config{};
+    config.path = path;
+    tracing::JsonFileTraceSink sink{config};
+    NX_CHECK(sink.start().has_value());
+    tracing::SpanRecord typed = crafted_record(2'000'000'000ULL, "typed-attrs");
+    NX_CHECK(typed.attributes[0].store("i", std::int64_t{-7}));
+    NX_CHECK(typed.attributes[1].store("u", std::uint64_t{42}));
+    NX_CHECK(typed.attributes[2].store("d", 2.5));
+    NX_CHECK(typed.attributes[3].store("b", false));
+    typed.attribute_count = 4U;
+    NX_CHECK(sink.on_event(typed).has_value());
+    tracing::SpanRecord text = crafted_record(2'000'001'000ULL, "typed-string");
+    const std::string escaped = "q\"b\\\x01\n";
+    NX_CHECK(text.attributes[0].store("s", std::string_view(escaped)));
+    text.attribute_count = 1U;
+    NX_CHECK(sink.on_event(text).has_value());
+    sink.stop();
+    const std::string content = read_file(path.c_str());
+    const std::size_t newline = content.find('\n');
+    NX_CHECK(newline != std::string::npos);
+    if (newline == std::string::npos) {
+        return;
+    }
+    verify_typed_numeric_line(content.substr(0U, newline));
+    const std::size_t second_end = content.find('\n', newline + 1U);
+    NX_CHECK(second_end != std::string::npos);
+    if (second_end == std::string::npos) {
+        return;
+    }
+    verify_typed_string_line(content.substr(newline + 1U, second_end - newline - 1U), escaped);
+    NX_CHECK(content.find('\n', second_end + 1U) == std::string::npos);
+}
+
+void test_sinks_jsonl_app_field() {
+    {
+        // @scenario tracing/trace-sinks#Span line carries the app field
+        const std::string path = std::string(sink_tmp_dir) + "/jsonl-app.jsonl";
+        static_cast<void>(::unlink(path.c_str()));
+        const std::string app_name = "ctrl\"\\app";
+        tracing::JsonFileTraceSinkConfig config{};
+        config.path = path;
+        config.app_name = app_name;
+        tracing::JsonFileTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        NX_CHECK(sink.on_event(crafted_record(2'000'000'000ULL, "app-span")).has_value());
+        sink.stop();
+        const nlohmann::json parsed = parse_json_noexcept(read_file(path.c_str()));
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (parsed.is_object()) {
+            NX_CHECK(parsed.at("app").get<std::string>() == app_name);
+        }
+    }
+    {
+        // @scenario tracing/trace-sinks#Empty app name is omitted or empty
+        const std::string path = std::string(sink_tmp_dir) + "/jsonl-app-empty.jsonl";
+        static_cast<void>(::unlink(path.c_str()));
+        tracing::JsonFileTraceSinkConfig config{};
+        config.path = path;
+        config.app_name.clear();
+        tracing::JsonFileTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        NX_CHECK(sink.on_event(crafted_record(2'000'000'000ULL, "empty-app")).has_value());
+        sink.stop();
+        const nlohmann::json parsed = parse_json_noexcept(read_file(path.c_str()));
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (parsed.is_object()) {
+            NX_CHECK(!parsed.contains("app") ||
+                     (parsed.at("app").is_string() && parsed.at("app").get<std::string>().empty()));
+        }
+    }
+}
+
+void test_sinks_jsonl_legacy_reader() {
+    // A legacy trace line omits start_mono_ns, end_mono_ns and boot; the
+    // shared production parser classifies it as legacy and exposes its ISO
+    // timestamps alone (numeric timing fields stay unset).
+    constexpr std::string_view legacy =
+        R"({"trace_id":"0123456789abcdef","span_id":"fedcba9876543210","parent_span_id":"0000000000000001","kind":"Internal","status":"Ok","thread_id":1,"start":"2026-01-01T00:00:00.000000000Z","end":"2026-01-01T00:00:01.000000000Z","duration_ns":1000000000,"name":"legacy","attributes":[]})";
+    tracing::SpanRecord legacy_record{};
+    std::string legacy_start;
+    std::string legacy_end;
+    bool legacy_format = false;
+    // @scenario tracing/trace-sinks#Legacy lines remain readable
+    NX_CHECK(tracing::parse_trace_line(legacy, legacy_record, &legacy_start, &legacy_end,
+                                       &legacy_format));
+    NX_CHECK(legacy_format);
+    NX_CHECK(legacy_record.start.nanoseconds() == 0U);
+    NX_CHECK(legacy_record.end.nanoseconds() == 0U);
+    NX_CHECK(legacy_record.thread_id == 1U);
+    NX_CHECK(legacy_start == "2026-01-01T00:00:00.000000000Z");
+    NX_CHECK(legacy_end == "2026-01-01T00:00:01.000000000Z");
+
+    // A canonical line carries all three schema markers; the shared parser
+    // populates the monotonic timestamps and does not mark it legacy.
+    constexpr std::string_view current =
+        R"({"trace_id":"0123456789abcdef","span_id":"fedcba9876543210","parent_span_id":"0000000000000001","kind":"Internal","status":"Ok","thread_id":2,"start":"2026-01-01T00:00:00.000000000Z","end":"2026-01-01T00:00:01.000000000Z","start_mono_ns":123456789,"end_mono_ns":223456789,"boot":"0123456789abcdef","duration_ns":100000000,"name":"current","attributes":[]})";
+    tracing::SpanRecord current_record{};
+    std::string current_start;
+    std::string current_end;
+    bool current_legacy = true;
+    NX_CHECK(tracing::parse_trace_line(current, current_record, &current_start, &current_end,
+                                       &current_legacy));
+    NX_CHECK(!current_legacy);
+    NX_CHECK(current_record.start.nanoseconds() == 123456789U);
+    NX_CHECK(current_record.end.nanoseconds() == 223456789U);
+    NX_CHECK(current_start == "2026-01-01T00:00:00.000000000Z");
+    NX_CHECK(current_end == "2026-01-01T00:00:01.000000000Z");
+    nlohmann::json current_json = nlohmann::json::parse(current, nullptr, false);
+    tracing::SpanRecord consumer{};
+    tracing::from_json(current_json, consumer);
+    NX_CHECK(consumer.start.nanoseconds() == 123456789U);
+    NX_CHECK(consumer.end.nanoseconds() == 223456789U);
+
+    // Missing any one marker (boot here) degrades the whole line to legacy:
+    // even present monotonic fields are ignored in favor of the ISO stamps.
+    constexpr std::string_view missing_boot =
+        R"({"trace_id":"0123456789abcdef","span_id":"fedcba9876543210","parent_span_id":"0000000000000001","kind":"Internal","status":"Ok","thread_id":3,"start":"2026-01-01T00:00:02.000000000Z","end":"2026-01-01T00:00:03.000000000Z","start_mono_ns":5,"end_mono_ns":6,"name":"partial","attributes":[]})";
+    tracing::SpanRecord partial_record{};
+    std::string partial_start;
+    std::string partial_end;
+    bool partial_legacy = false;
+    NX_CHECK(tracing::parse_trace_line(missing_boot, partial_record, &partial_start, &partial_end,
+                                       &partial_legacy));
+    NX_CHECK(partial_legacy);
+    NX_CHECK(partial_record.start.nanoseconds() == 0U);
+    NX_CHECK(partial_record.end.nanoseconds() == 0U);
+    NX_CHECK(partial_start == "2026-01-01T00:00:02.000000000Z");
+    NX_CHECK(partial_end == "2026-01-01T00:00:03.000000000Z");
+
+    // Malformed lines are rejected and leave the destination untouched.
+    tracing::SpanRecord hostile{};
+    hostile.thread_id = 99U;
+    NX_CHECK(!tracing::parse_trace_line("not-json", hostile, nullptr, nullptr, nullptr));
+    NX_CHECK(hostile.thread_id == 99U);
+}
+
+void test_sinks_chrome_cross_thread() {
+    // @scenario tracing/trace-sinks#Nested and cross-thread timelines are coherent
+    const std::string path = std::string(sink_tmp_dir) + "/chrome-cross-thread.json";
+    static_cast<void>(::unlink(path.c_str()));
+    tracing::ChromeTraceSinkConfig config{};
+    config.path = path;
+    tracing::ChromeTraceSink sink{config};
+    NX_CHECK(sink.start().has_value());
+    tracing::SpanRecord parent = crafted_record(10'000'000'000ULL, "parent-thread");
+    parent.parent_span_id = tracing::SpanId{};
+    tracing::SpanRecord child = crafted_record(10'000'500'000ULL, "child-thread");
+    child.trace_id = parent.trace_id;
+    child.parent_span_id = parent.span_id;
+    child.thread_id = 9999U;
+    NX_CHECK(sink.on_event(parent).has_value());
+    NX_CHECK(sink.on_event(child).has_value());
+    sink.stop();
+    const nlohmann::json trace = parse_json_noexcept(read_file(path.c_str()));
+    NX_CHECK(!trace.is_discarded() && trace.is_object() && trace.contains("traceEvents"));
+    if (!trace.is_discarded() && trace.is_object() && trace.contains("traceEvents")) {
+        const nlohmann::json& events = trace.at("traceEvents");
+        NX_CHECK(events.is_array() && events.size() == 2U);
+        if (events.is_array() && events.size() == 2U) {
+            NX_CHECK(events[0].at("ph").get<std::string>() == "X");
+            NX_CHECK(events[1].at("ph").get<std::string>() == "X");
+            NX_CHECK(events[0].at("tid").get<std::uint64_t>() == 4242U);
+            NX_CHECK(events[1].at("tid").get<std::uint64_t>() == 9999U);
+            NX_CHECK(events[1].at("ts").get<std::uint64_t>() >=
+                     events[0].at("ts").get<std::uint64_t>());
+            NX_CHECK(events[1].at("args").at("trace_id").get<std::string>() ==
+                     events[0].at("args").at("trace_id").get<std::string>());
+            NX_CHECK(events[1].at("args").at("parent_span_id").get<std::string>() ==
+                     events[0].at("args").at("span_id").get<std::string>());
+        }
+    }
+}
+
+void test_sinks_complexity() {
+    const std::filesystem::path root = sinks_test_root();
+    NX_CHECK(std::filesystem::exists(root / "src/tracing/sink_format.cpp"));
+    const bool lizard_available = std::system("command -v lizard >/dev/null 2>&1") == 0;
+    if (lizard_available) {
+        const std::string check =
+            "python3 '" + (root / "cmake/check_complexity.py").string() + "' --threshold 12 '" +
+            (root / "src/tracing/sink_format.cpp").string() + "' >/dev/null 2>&1";
+        // @scenario tracing/trace-sinks#Post-refactor lizard report
+        NX_CHECK(std::system(check.c_str()) == 0);
     }
 }
 

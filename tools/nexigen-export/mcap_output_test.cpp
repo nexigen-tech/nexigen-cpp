@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,6 +41,11 @@ int g_failures = 0;
     static_cast<void>(std::filesystem::remove_all(path, error));
     static_cast<void>(std::filesystem::create_directories(path, error));
     return path;
+}
+
+[[nodiscard]] std::string read_file(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
 }
 
 void remove_tree(const std::string& path) {
@@ -165,10 +171,39 @@ void test_move_assignment() {
     remove_tree(dir);
 }
 
+void test_opaque_encoding_preserved() {
+    const std::string dir = unique_dir("opaque");
+    const std::string path = dir + "/opaque.mcap";
+    auto writer = nexigen::exportc::McapOutput::create(path);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        remove_tree(dir);
+        return;
+    }
+    const auto channel = writer->add_channel("topic/opaque", "test.Opaque", "protobuf",
+                                             R"({"type":"object"})", "protobuf");
+    NX_CHECK(channel.has_value());
+    const std::array<std::byte, 4> payload{std::byte{0x01}, std::byte{0x02}, std::byte{0x03},
+                                           std::byte{0x04}};
+    if (channel.has_value()) {
+        NX_CHECK(writer->write_bytes(*channel, 7U, 100U, 100U, payload));
+    }
+    NX_CHECK(writer->close());
+    const std::string bytes = read_file(path);
+    // @scenario recorder/export#Opaque encoding is preserved
+    NX_CHECK(bytes.find("test.Opaque") != std::string::npos);
+    NX_CHECK(bytes.find("protobuf") != std::string::npos);
+    NX_CHECK(bytes.find(R"({"type":"object"})") != std::string::npos);
+    const std::string raw(reinterpret_cast<const char*>(payload.data()), payload.size());
+    NX_CHECK(bytes.find(raw) != std::string::npos);
+    remove_tree(dir);
+}
+
 } // namespace
 
 int main() {
     test_create_and_verify();
+    test_opaque_encoding_preserved();
     test_moved_from_guards();
     test_move_assignment();
     test_create_failure();

@@ -8,13 +8,16 @@ Annotations use the form
 ```
 
 in a test source under `tests/` or a tool-local `tools/*/tests/` directory
-(C++ `//`, shell or Python `#` comment). The capability must exist as
-`openspec/specs/<capability>/spec.md` and the scenario must be one of its
-`Scenario:` headings. Every annotation source resolves statically to exactly
-one registered CTest owner (through a build-free CMake index) or one validated
-`ci:<id>` evidence identifier from `quality/ci-evidence.tsv`; unresolved,
-ambiguous, duplicate and unlisted bindings fail the gate. The script writes
-`quality/scenario-map.tsv` and prints the bound share.
+(C++ `//`, shell or Python `#` comment), or in a CMake-indexed tool-local test
+source outside those roots (`tools/` path listed as an `add_executable` source
+or resolved through an `add_test` command path to a registered CTest owner;
+non-test and unregistered tool sources are never scanned). The capability must
+exist as `openspec/specs/<capability>/spec.md` and the scenario must be one of
+its `Scenario:` headings. Every annotation source resolves statically to
+exactly one registered CTest owner (through a build-free CMake index) or one
+validated `ci:<id>` evidence identifier from `quality/ci-evidence.tsv`;
+unresolved, ambiguous, duplicate and unlisted bindings fail the gate. The
+script writes `quality/scenario-map.tsv` and prints the bound share.
 
 With `--check` it reads the committed map without rewriting it, failing on
 drift. It validates `quality/traceability-risk.tsv` (one risk tier and
@@ -135,18 +138,51 @@ def annotation_roots(root: Path) -> list[Path]:
     return roots
 
 
-def annotations(root: Path) -> list[tuple[str, str, str, int]]:
-    found: list[tuple[str, str, str, int]] = []
+def tool_local_annotation_sources(root: Path, index: "CMakeIndex") -> list[Path]:
+    """Tool-local test sources outside the fixed annotation roots.
+
+    Only files referenced from a registered CTest owner through
+    `CMakeIndex.source_tests` (`add_executable` sources of a test command) or
+    `CMakeIndex.path_tests` (`add_test` command paths) are candidates. Sources
+    that resolve to no owner (production-only or unregistered tool files) are
+    not scanned; sources with multiple owners are scanned so the ambiguous
+    owner error stays fail-closed.
+    """
+    existing = [base.resolve() for base in annotation_roots(root)]
+    candidates = set(index.source_tests) | set(index.path_tests)
+    found: list[Path] = []
+    for relative in sorted(candidates):
+        if not relative.startswith("tools/"):
+            continue
+        path = (root / relative).resolve()
+        if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
+            continue
+        if any(path == base or base in path.parents for base in existing):
+            continue
+        found.append(path)
+    return found
+
+
+def annotations(root: Path,
+                index: "CMakeIndex | None" = None) -> list[tuple[str, str, str, int]]:
+    if index is None:
+        index = CMakeIndex.build(root)
+    root_resolved = root.resolve()
+    sources: list[Path] = []
     for test_root in annotation_roots(root):
         for path in sorted(test_root.rglob("*")):
             if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
                 continue
-            for number, line in enumerate(
-                    path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
-                match = ANNOTATION.search(line)
-                if match is not None:
-                    found.append((match.group(1), match.group(2),
-                                  path.relative_to(root).as_posix(), number))
+            sources.append(path.resolve())
+    sources.extend(tool_local_annotation_sources(root, index))
+    found: list[tuple[str, str, str, int]] = []
+    for path in sources:
+        for number, line in enumerate(
+                path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
+            match = ANNOTATION.search(line)
+            if match is not None:
+                found.append((match.group(1), match.group(2),
+                              path.relative_to(root_resolved).as_posix(), number))
     return found
 
 
@@ -558,7 +594,7 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
     errors.extend(ci_errors)
     traceability = load_traceability(root)
     seen: dict[tuple[str, str], tuple[str, int]] = {}
-    for capability, scenario, source, line in annotations(root):
+    for capability, scenario, source, line in annotations(root, index):
         if capability not in valid_names:
             errors.append(f"scenario:{source}:{line}: unknown capability {capability}")
             continue
@@ -577,14 +613,14 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
         owners = index.resolve_owner(source, ci_map)
         if not owners:
             errors.append(
-                f"scenario:{source}:{line}: unresolved annotation source {source}:{line}: "
-                "no registered CTest or validated ci: evidence owns it")
+                f"scenario:{source}:{line}: unresolved annotation source {source}:{line} for "
+                f"{capability}#{scenario}: no registered CTest or validated ci: evidence owns it")
             continue
         if len(owners) > 1:
             candidate_list = ", ".join(sorted(owners))
             errors.append(
-                f"scenario:{source}:{line}: ambiguous annotation owner for {source}: "
-                f"{candidate_list}")
+                f"scenario:{source}:{line}: ambiguous annotation owner for {capability}#{scenario} "
+                f"at {source}: {candidate_list}")
             continue
         owner = next(iter(owners))
         if capability not in known or scenario not in known[capability]:
@@ -1634,6 +1670,7 @@ def self_test() -> int:
         _test_static_resolution(root)
         _test_gate_failures(root, ratchet_path, valid_rows)
         _test_ci_evidence(root, traceability)
+        _test_tool_local_scanning(root, risk_path, traceability)
         print("scenario map self-test: resolution, locks, evidence and ratchet checked")
         return 0
 
@@ -1744,6 +1781,7 @@ def _test_static_resolution(root: Path) -> None:
         encoding="utf-8")
     _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("ambiguous annotation owner" in error and
+               "mod/cap#Script owner" in error and
                "nexigen_mod_script" in error and "nexigen_mod_script_two" in error
                for error in errors):
         print(f"self-test FAILED: ambiguous owner not rejected: {errors}")
@@ -1756,7 +1794,8 @@ def _test_static_resolution(root: Path) -> None:
     orphan = root / "tests/orphan.sh"
     orphan.write_text("# @scenario mod/cap#Orphan scenario\n", encoding="utf-8")
     _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
-    if not any("unresolved annotation source tests/orphan.sh:1" in error
+    if not any("unresolved annotation source tests/orphan.sh:1" in error and
+               "mod/cap#Orphan scenario" in error
                for error in errors):
         print(f"self-test FAILED: unresolved source not rejected: {errors}")
         raise SystemExit(1)
@@ -1764,6 +1803,92 @@ def _test_static_resolution(root: Path) -> None:
     (spec_dir / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
     cmake.write_text(saved_cmake, encoding="utf-8")
     traceability.write_text(saved_trace, encoding="utf-8")
+
+
+def _test_tool_local_scanning(root: Path, risk_path: Path,
+                              traceability: Path) -> None:
+    capability = "demo/tool"
+    names = [
+        "Tool source binds uniquely",
+        "Tool source ambiguity fails",
+        "Tool production source ignored",
+        "Unregistered tool source ignored",
+    ]
+    spec_dir = root / SPEC_ROOT / capability
+    spec_dir.mkdir(parents=True)
+    headings = "".join(f"#### Scenario: {name}\n" for name in names)
+    (spec_dir / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
+
+    demo_dir = root / "tools" / "nexigen-demo"
+    demo_cmake = demo_dir / "CMakeLists.txt"
+    saved_cmake = demo_cmake.read_text(encoding="utf-8")
+    demo_cmake.write_text(
+        saved_cmake +
+        "add_executable(nexigen_demo_cli_tests demo_cli_test.cpp)\n"
+        "add_test(NAME nexigen_demo_cli COMMAND nexigen_demo_cli_tests)\n"
+        "add_test(NAME nexigen_demo_shared_a COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/shared.sh)\n"
+        "add_test(NAME nexigen_demo_shared_b COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/shared.sh)\n"
+        "add_executable(nexigen_demo main.cpp)\n",
+        encoding="utf-8")
+    unique = demo_dir / "demo_cli_test.cpp"
+    unique.write_text(
+        "// @scenario demo/tool#Tool source binds uniquely\nvoid test() {}\n",
+        encoding="utf-8")
+    shared = demo_dir / "shared.sh"
+    shared.write_text(
+        "# @scenario demo/tool#Tool source ambiguity fails\n", encoding="utf-8")
+    production = demo_dir / "main.cpp"
+    production.write_text(
+        "// @scenario demo/tool#Tool production source ignored\nint main() {}\n",
+        encoding="utf-8")
+    unregistered = demo_dir / "unregistered.cpp"
+    unregistered.write_text(
+        "// @scenario demo/tool#Unregistered tool source ignored\n", encoding="utf-8")
+
+    saved_risk = risk_path.read_text(encoding="utf-8")
+    risk_path.write_text(
+        saved_risk + f"{capability}\tstandard\t0.0\tfixture risk reason\n",
+        encoding="utf-8")
+    saved_traceability = traceability.read_text(encoding="utf-8")
+    traceability.write_text(
+        saved_traceability +
+        f"{capability}\tnexigen_demo_cli,nexigen_demo_shared_a,"
+        "nexigen_demo_shared_b\t\n",
+        encoding="utf-8")
+
+    rows, errors, _share, _stats, _ratchet = evaluate(
+        root, check=False, today=FIXTURE_TODAY)
+    owners = {(row[0], row[1]): (row[2], row[3]) for row in rows}
+    if owners.get((capability, "Tool source binds uniquely")) != (
+            "nexigen_demo_cli", "tools/nexigen-demo/demo_cli_test.cpp"):
+        print(f"self-test FAILED: unique tool-local owner not bound: {owners}")
+        raise SystemExit(1)
+    if (capability, "Tool production source ignored") in owners or \
+            (capability, "Unregistered tool source ignored") in owners:
+        print(f"self-test FAILED: non-test tool source counted: {owners}")
+        raise SystemExit(1)
+    if not any("ambiguous annotation owner" in error and
+               "demo/tool#Tool source ambiguity fails" in error and
+               "tools/nexigen-demo/shared.sh" in error and
+               "nexigen_demo_shared_a" in error and
+               "nexigen_demo_shared_b" in error
+               for error in errors):
+        print(f"self-test FAILED: ambiguous tool-local owner not rejected: {errors}")
+        raise SystemExit(1)
+    if any("Tool production source ignored" in error or
+           "Unregistered tool source ignored" in error for error in errors):
+        print(f"self-test FAILED: non-test tool source raised an error: {errors}")
+        raise SystemExit(1)
+
+    for path in (unique, shared, production, unregistered):
+        path.unlink()
+    demo_cmake.write_text(saved_cmake, encoding="utf-8")
+    (spec_dir / "spec.md").unlink()
+    spec_dir.rmdir()
+    risk_path.write_text(saved_risk, encoding="utf-8")
+    traceability.write_text(saved_traceability, encoding="utf-8")
 
 
 def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -> None:

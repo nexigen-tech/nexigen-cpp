@@ -53,7 +53,7 @@ def capabilities(root: Path) -> set[str]:
 
 def tests_from_cmake(root: Path) -> set[str]:
     names: set[str] = set()
-    files = [root / "tests" / "CMakeLists.txt"]
+    files = [root / "tests" / "CMakeLists.txt", root / "tools" / "CMakeLists.txt"]
     files.extend(sorted((root / "tools").glob("*/CMakeLists.txt")))
     files.extend(sorted((root / "benchmarks").rglob("CMakeLists.txt")))
     for path in files:
@@ -164,6 +164,14 @@ def self_test() -> int:
             return 1
         if scan(rows, capabilities(root), tests_from_cmake(root), True):
             print("self-test FAILED: valid fixture was rejected")
+            return 1
+        (root / "tools").mkdir()
+        (root / "tools/CMakeLists.txt").write_text(
+            "add_test(NAME nexigen_tool_tests COMMAND true)\n", encoding="utf-8")
+        tool_rows = parse("# capability\ttests\tnote\n"
+                          "core/result\tnexigen_tool_tests\t\n")[0]
+        if scan(tool_rows, capabilities(root), tests_from_cmake(root), True):
+            print("self-test FAILED: tools/CMakeLists test was rejected")
             return 1
 
         missing_cap = parse("# capability\ttests\tnote\n")[0]

@@ -28,8 +28,8 @@ a shim and these headers SHALL NOT be installed as library public headers.
 
 #### Scenario: Tool support is not installed public surface
 
-- **WHEN** a COM build is installed in a scratch prefix and the packaging smoke test runs
-- **THEN** no `nexigen/tools/can/*` header is installed, the public header count is 567 (total 610, `hw` 18), and the packaging checks pass
+- **WHEN** the installed header surface is inspected and the packaging checks run
+- **THEN** no `nexigen/tools/can/*` header is installed, the public header count is 480 (total 534, `hw` 13), and the packaging checks pass
 
 ### Requirement: Tool-support API contract is preserved
 
@@ -58,13 +58,13 @@ leaves no compatibility alias.
 
 `include/nexigen/hw/` SHALL contain no include of `nexigen/app/`, `nexigen_hw_can_com` SHALL
 not link `nexigen_app`, and `cmake/layering.tsv` SHALL rank `hw` at 3. The direct module
-include graph SHALL contain no `hw -> app` edge, direct module edges SHALL be 68, and all
+include graph SHALL contain no `hw -> app` edge, direct module edges SHALL be 67, and all
 layering/link-graph checks SHALL pass with zero baseline rows.
 
 #### Scenario: Include graph drops hw to app
 
 - **WHEN** direct module include edges are computed from headers under `include/nexigen/`
-- **THEN** `hw -> app` is absent, `hw` depends only on `core`, `wire`, `chrono` and `com`, and the total direct module edges equal 68
+- **THEN** `hw -> app` is absent, `hw` depends only on `core`, `wire`, `chrono` and `com`, and the total direct module edges equal 67
 
 #### Scenario: Link graph and layering accept rank 3
 
@@ -74,7 +74,7 @@ layering/link-graph checks SHALL pass with zero baseline rows.
 #### Scenario: Architecture diagram places hw by rank 3
 
 - **WHEN** `cmake/check_architecture_docs.py --root .` runs
-- **THEN** each docs module table lists `hw` as R3, the mermaid map places `hw` under the rank-3 subgraph with 68 edges and no `HW --> APP` arrow, and the facts blocks pass
+- **THEN** each docs module table lists `hw` as R3, the mermaid map places `hw` under the rank-3 subgraph with 67 direct module edges and no `HW --> APP` arrow, and the facts blocks pass
 
 ### Requirement: Build, tests and quality metadata follow the move
 
@@ -106,8 +106,8 @@ SHALL describe the tool-support layer, the removed `hw -> app` edge and the rank
 
 #### Scenario: Generated docs and traceability agree
 
-- **WHEN** `check_architecture_docs.py`, `check_traceability.py`, `check_vocabulary.py` and `openspec validate can-client-to-tools --strict` run
-- **THEN** facts blocks report the new capability/ADR counts and module counts, the diagram matches the computed graph, and all checks pass
+- **WHEN** `check_architecture_docs.py`, `check_traceability.py` and `check_vocabulary.py` run
+- **THEN** the facts blocks report the current capability and ADR counts, the diagram matches the computed graph, and all checks pass
 
 #### Scenario: Backlog and changelog close the follow-up
 

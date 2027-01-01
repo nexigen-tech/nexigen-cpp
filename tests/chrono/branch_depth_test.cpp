@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <format>
 #include <limits>
 #include <span>
 #include <string>
@@ -79,6 +81,10 @@ void test_console_sink_json() {
     chrono::ConsoleSink parsed(1);
     chrono::from_json(encoded, parsed);
     NX_CHECK(parsed.descriptor() == 7);
+    // @scenario chrono/chrono-sink#Console sink diagnostics contract
+    NX_CHECK(chrono::to_string(sink) == sink.to_string());
+    NX_CHECK(std::format("{}", sink) == sink.to_string());
+    NX_CHECK(sink.to_string().find("fd=7") != std::string::npos);
 
     // Missing, mistyped and out-of-range descriptors leave the sink unchanged.
     chrono::from_json(nlohmann::json::object(), parsed);
@@ -808,8 +814,14 @@ void test_settings_diagnostics() {
     {
         chrono::Settings settings;
         static_cast<void>(chrono::load_chrono_settings(core::SettingsPath{path}, settings));
+        // @scenario chrono/chrono-settings#Manual kind records ignored worker fields
         NX_CHECK(settings.options().kind() == chrono::ProviderKind::manual);
         NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.options().worker_thread().name() == "w");
+        NX_CHECK(settings.options().worker_thread().cpus().contains(1U));
+        NX_CHECK(settings.diagnostics()[0].field == "kind");
+        NX_CHECK(settings.diagnostics()[0].message.find("ignores configured worker attributes") !=
+                 std::string::npos);
     }
 
     // required_domains: wrong container, wrong item type and an out-of-range id.
@@ -837,6 +849,236 @@ void test_settings_diagnostics() {
         NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.required_domains().size() == 2U);
     }
+    static_cast<void>(std::remove(path.c_str()));
+}
+
+void test_settings_traceability() {
+    const std::string path = "/tmp/opencode/nexigen-chrono-settings-trace.json";
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
+    ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
+
+    // Environment interval parses nanoseconds: one second.
+    ::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "1000000000", 1);
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{}, settings).has_value());
+        // @scenario chrono/chrono-settings#Interval override parses nanoseconds
+        NX_CHECK(settings.options().collect_interval() == std::chrono::seconds{1});
+    }
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
+
+    // An invalid environment value after a valid file value keeps the file value.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":2000000})"));
+    ::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "abc", 1);
+    {
+        chrono::Settings settings;
+        const core::Status status =
+            chrono::load_chrono_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        // @scenario chrono/chrono-settings#Invalid value keeps the previous value
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{2000000});
+    }
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
+
+    // Legacy affinity maps to the worker CPU set, keeping best-effort apply.
+    NX_CHECK(write_text(path, R"({"core_mask":3})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        const auto validated = chrono::make_validated_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            const auto cpus = validated->worker_thread().cpus();
+            // @scenario chrono/chrono-settings#Legacy affinity maps to the worker CPU set
+            NX_CHECK(cpus.contains(0U));
+            NX_CHECK(cpus.contains(1U));
+            NX_CHECK(validated->worker_thread().apply_mode() ==
+                     nexigen::runtime::ThreadApplyMode::BestEffort);
+        }
+    }
+
+    // Kind is serialized with the loaded chrono settings.
+    NX_CHECK(write_text(path, R"({"kind":"manual","collect_interval_ns":125000000})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Kind is part of chrono settings serialization
+        NX_CHECK(settings.to_string().find("kind=manual") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+        nlohmann::json settings_json;
+        chrono::to_json(settings_json, settings);
+        NX_CHECK(settings_json["kind"] == "manual");
+    }
+
+    // Kind reaches the validated config and both settings and config serialize it.
+    NX_CHECK(write_text(path, R"({"kind":"manual","collect_interval_ns":125000000,)"
+                              R"("worker_thread":{"name":"w","policy":"rr","priority":10,)"
+                              R"("cpus":[2,64]}})"));
+    {
+        chrono::Settings settings;
+        static_cast<void>(chrono::load_chrono_settings(core::SettingsPath{path}, settings));
+        NX_CHECK(settings.options().worker_thread().name() == "w");
+        const auto validated = chrono::make_validated_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            // @scenario chrono/chrono-settings#Kind is transferred into the provider config
+            NX_CHECK(validated->kind() == chrono::ProviderKind::manual);
+            nlohmann::json provider_json;
+            chrono::to_json(provider_json, *validated);
+            const auto reparsed = chrono::ValidatedProviderConfig::from_json(provider_json);
+            NX_CHECK(reparsed.has_value());
+            if (reparsed.has_value()) {
+                NX_CHECK(reparsed->kind() == chrono::ProviderKind::manual);
+                NX_CHECK(reparsed->worker_thread() == settings.options().worker_thread());
+                NX_CHECK(provider_json["worker_thread"].is_object());
+            }
+        }
+    }
+
+    // No file and no environment keeps the built-in defaults.
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{}, settings).has_value());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        // @scenario chrono/chrono-settings#Absent everywhere keeps default
+        NX_CHECK(settings.options().kind() == chrono::ProviderKind::daemon);
+        NX_CHECK(settings.options().worker_thread().cpus().empty());
+        NX_CHECK(settings.diagnostics().empty());
+    }
+    static_cast<void>(std::remove(path.c_str()));
+}
+
+void test_legacy_sink_ignored() {
+    const std::string path =
+        "/tmp/opencode/nexigen-chrono-legacy-sink-" + std::to_string(::getpid()) + ".json";
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
+    ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
+
+    // Non-object legacy sink values (number and array) are ignored silently.
+    for (const char* document : {
+             R"({"collect_interval_ns":1234,"sink":7})",
+             R"({"collect_interval_ns":1234,"sink":[1,2]})",
+         }) {
+        NX_CHECK(write_text(path, document));
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Non-object sink keeps the previous sink
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{1234});
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.to_string().find("sink=none") != std::string::npos);
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+    }
+
+    // A non-string sink.path is ignored without a diagnostic.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":5,"sink":{"path":7}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Wrong path type keeps the previous path
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{5});
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+    }
+
+    // Loading never touches a path named by a legacy sink block.
+    const std::string missing_dir =
+        "/tmp/opencode/nexigen-chrono-absent-" + std::to_string(::getpid());
+    static_cast<void>(::rmdir(missing_dir.c_str()));
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":6,"sink":{"path":")" + missing_dir +
+                                  R"(/out.jsonl"}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Sink path is not touched during load
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(::access(missing_dir.c_str(), F_OK) != 0);
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+    }
+
+    // Rendering, serialization and config mapping carry no legacy sink data.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":99,"segment_name":"/legacy",)"
+                              R"("sink":{"path":"chrono.jsonl","append":false}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Chrono sink renders and serializes
+        NX_CHECK(settings.to_string().find("sink=none") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+        NX_CHECK(encoded["segment_name"] == "/legacy");
+
+        const auto validated = chrono::make_validated_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            // @scenario chrono/chrono-settings#Applying settings ignores the sink
+            NX_CHECK(validated->collect_interval() == std::chrono::nanoseconds{99});
+            nlohmann::json provider_json;
+            chrono::to_json(provider_json, *validated);
+            NX_CHECK(!provider_json.contains("sink"));
+        }
+        // @scenario chrono/chrono-settings#Sink loads from the settings file
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{99});
+    }
+
+    // An absent sink block yields sink=none and no JSON sink field.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":7})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Absent sink block leaves an unconfigured sink
+        NX_CHECK(settings.to_string().find("sink=none") != std::string::npos);
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+    }
+
+    // An empty legacy sink.path is accepted as unconfigured.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":8,"sink":{"path":""}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Empty path is accepted as unconfigured
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{8});
+    }
+
+    // A legacy sink path is ignored and leaves provider settings unchanged.
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":9,"sink":{"path":"b.jsonl"}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#File sets the sink path
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{9});
+        // @scenario chrono/chrono-settings#Absent sink field keeps the default
+        NX_CHECK(settings.to_string().find("sink=none") != std::string::npos);
+        nlohmann::json encoded;
+        chrono::to_json(encoded, settings);
+        NX_CHECK(!encoded.contains("sink"));
+    }
+
+    // An environment override applies while legacy sink data stays absent.
+    ::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "10", 1);
+    NX_CHECK(write_text(path, R"({"collect_interval_ns":9,"sink":{"path":"c.jsonl"}})"));
+    {
+        chrono::Settings settings;
+        NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario chrono/chrono-settings#Environment overrides do not touch the sink
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{10});
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.to_string().find("sink=none") != std::string::npos);
+    }
+    ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
     static_cast<void>(std::remove(path.c_str()));
 }
 
@@ -1004,6 +1246,8 @@ int main() {
     run_suite("settings_diagnostics", test_settings_diagnostics);
     run_suite("time_base_segment", test_time_base_segment);
     run_suite("publisher_paths", test_publisher_paths);
+    run_suite("settings_traceability", test_settings_traceability);
+    run_suite("legacy_sink_ignored", test_legacy_sink_ignored);
 
     std::printf("nexigen_chrono_branch_tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

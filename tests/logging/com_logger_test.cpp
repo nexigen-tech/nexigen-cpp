@@ -344,6 +344,7 @@ void test_incompatible_service() {
         NX_CHECK(status.error() == core::ErrorCode::SystemError);
     }
     NX_CHECK(!logger.writer_started());
+    // @scenario logging/logger-concept#COM shape mismatch keeps its dynamic text
     NX_CHECK(logger.startup_diagnostic().find("buffer_depth=2") != std::string_view::npos);
     NX_CHECK(logger.startup_diagnostic().find("buffer_depth=16384") != std::string_view::npos);
     NX_CHECK(logger.startup_diagnostic().find("max_publishers=2") != std::string_view::npos);

@@ -7,21 +7,21 @@ app/policies	standard	59.37	behavior-bearing operational/user-visible contract; 
 app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 37/37 scenarios bound; critical traceability closed at 100.00%
 app/settings	standard	3.84	behavior-bearing operational/user-visible contract; measured 1/26 scenarios bound
 app/supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
-app/telemetry-layout	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
+app/telemetry-layout	standard	100.0	behavior-bearing operational/user-visible contract; measured 21/21 scenarios bound; standard zero-floor closure (ADR 0142)
 app/validated-settings	standard	100.0	behavior-bearing operational/user-visible contract; immutable validated app/supervision settings, strict loaders, startup consumption and qualified nested guardrail; measured 20/20 scenarios bound at baseline
 canopen/core	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound; critical traceability closed at 100.00%
 canopen/decode-cli	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
 canopen/decoders	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound; critical traceability closed at 100.00%
 canopen/observability	critical	100.0	safety/real-time/wire/supervision contract; measured 43/43 scenarios bound; critical traceability closed at 100.00%
-chrono/chrono-settings	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline
-chrono/chrono-sink	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/23 scenarios bound at baseline
-chrono/chrono-snapshot	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
+chrono/chrono-settings	standard	100.0	behavior-bearing operational/user-visible contract; measured 38/38 scenarios bound; standard zero-floor closure (ADR 0142)
+chrono/chrono-sink	standard	100.0	behavior-bearing operational/user-visible contract; measured 23/23 scenarios bound; standard zero-floor closure (ADR 0142)
+chrono/chrono-snapshot	standard	100.0	behavior-bearing operational/user-visible contract; measured 8/8 scenarios bound; standard zero-floor closure (ADR 0142)
 chrono/chronod-observability	standard	100.0	behavior-bearing operational/user-visible contract; measured 18/18 scenarios bound
 chrono/provider	critical	100.0	safety/real-time/wire/supervision contract; measured 31/31 scenarios bound; critical traceability closed at 100.00%
 chrono/stamp-source	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
 chrono/time-base	critical	100.0	safety/real-time/wire/supervision contract; measured 62/62 scenarios bound; critical traceability closed at 100.00%
-chrono/time-domain	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
-chrono/time-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
+chrono/time-domain	standard	100.0	behavior-bearing operational/user-visible contract; measured 9/9 scenarios bound; standard zero-floor closure (ADR 0142)
+chrono/time-format	standard	100.0	behavior-bearing operational/user-visible contract; measured 8/8 scenarios bound; standard zero-floor closure (ADR 0142)
 chrono/time-sync	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
 chrono/timestamp	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
 chrono/worker	critical	100.0	safety/real-time/wire/supervision contract; measured 22/22 scenarios bound; critical traceability closed at 100.00%
@@ -38,28 +38,28 @@ com/transport-backend	standard	100.0	behavior-bearing transport-boundary guardra
 com/waitset	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
 contracts/shared-contracts	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
 core/affinity	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
-core/app-id	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/13 scenarios bound at baseline
-core/concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
-core/diagnostics	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/7 scenarios bound at baseline
+core/app-id	standard	100.0	behavior-bearing operational/user-visible contract; measured 13/13 scenarios bound; standard zero-floor closure (ADR 0142)
+core/concepts	standard	100.0	behavior-bearing operational/user-visible contract; measured 8/8 scenarios bound; standard zero-floor closure (ADR 0142)
+core/diagnostics	standard	100.0	behavior-bearing operational/user-visible contract; measured 7/7 scenarios bound; standard zero-floor closure (ADR 0142)
 core/integrity	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
-core/json-declarations	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
+core/json-declarations	standard	100.0	behavior-bearing operational/user-visible contract; measured 11/11 scenarios bound; standard zero-floor closure (ADR 0142)
 core/json-free-vocabulary	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
-core/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/10 scenarios bound at baseline
-core/meter-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
+core/log-level	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound; standard zero-floor closure (ADR 0142)
+core/meter-concepts	standard	100.0	behavior-bearing operational/user-visible contract; measured 20/20 scenarios bound; standard zero-floor closure (ADR 0142)
 core/result	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
 core/runtime-boundary	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound; critical traceability closed at 100.00%
-core/serialization	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/18 scenarios bound at baseline
-core/settings-vocabulary	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
-core/sink-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
+core/serialization	standard	100.0	behavior-bearing operational/user-visible contract; measured 18/18 scenarios bound; standard zero-floor closure (ADR 0142)
+core/settings-vocabulary	standard	100.0	behavior-bearing operational/user-visible contract; measured 9/9 scenarios bound; standard zero-floor closure (ADR 0142)
+core/sink-concepts	standard	100.0	behavior-bearing operational/user-visible contract; measured 11/11 scenarios bound; standard zero-floor closure (ADR 0142)
 core/sink-plumbing	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
 core/spsc-ring-buffer	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
 core/thread-management	critical	100.0	safety/real-time/wire/supervision contract; measured 39/39 scenarios bound; critical traceability closed at 100.00%
 core/worker-thread	critical	100.0	safety/real-time/wire/supervision contract; measured 23/23 scenarios bound; critical traceability closed at 100.00%
 core/worker-tuning	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
 diagnostics/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/11 scenarios bound at baseline
-diagnostics/scoped-stopwatch	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
-diagnostics/stopwatch	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/26 scenarios bound at baseline
-diagnostics/stopwatch-state	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
+diagnostics/scoped-stopwatch	standard	100.0	behavior-bearing operational/user-visible contract; measured 12/12 scenarios bound; standard zero-floor closure (ADR 0142)
+diagnostics/stopwatch	standard	100.0	behavior-bearing operational/user-visible contract; measured 26/26 scenarios bound; standard zero-floor closure (ADR 0142)
+diagnostics/stopwatch-state	standard	100.0	behavior-bearing operational/user-visible contract; measured 9/9 scenarios bound; standard zero-floor closure (ADR 0142)
 examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/19 scenarios bound at baseline
 examples/app-quickstart	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/5 scenarios bound at baseline
 examples/simulation-suite	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/37 scenarios bound at baseline
@@ -74,17 +74,17 @@ exec/execution-time-supervision	critical	100.0	safety/real-time/wire/supervision
 exec/function-group-state	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
 exec/instance-lifecycle	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
 exec/logging	standard	100.0	behavior-bearing operational/user-visible contract; measured 55/55 scenarios bound at baseline
-exec/machine-manifest	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
-exec/manifest-accessor	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/10 scenarios bound at baseline
+exec/machine-manifest	standard	100.0	behavior-bearing operational/user-visible contract; measured 12/12 scenarios bound; standard zero-floor closure (ADR 0142)
+exec/manifest-accessor	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound; standard zero-floor closure (ADR 0142)
 exec/process-lifecycle-events	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
 exec/process-supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 78/78 scenarios bound; critical traceability closed at 100.00%
-exec/process-types	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
+exec/process-types	standard	100.0	behavior-bearing operational/user-visible contract; measured 14/14 scenarios bound; standard zero-floor closure (ADR 0142)
 exec/resource-groups	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
 exec/root-function-group	critical	100.0	safety/real-time/wire/supervision contract; measured 29/29 scenarios bound; critical traceability closed at 100.00%
 exec/state-client	critical	100.0	safety/real-time/wire/supervision contract; measured 35/35 scenarios bound; critical traceability closed at 100.00%
 exec/state-client-access-control	critical	100.0	safety/real-time/wire/supervision contract; measured 6/6 scenarios bound; critical traceability closed at 100.00%
 exec/state-request-ids	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
-exec/subareas	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
+exec/subareas	standard	100.0	behavior-bearing operational/user-visible contract; measured 12/12 scenarios bound; standard zero-floor closure (ADR 0142)
 exec/suite-status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
 exec/telemetry	standard	100.0	behavior-bearing operational/user-visible contract; measured 14/14 scenarios bound
 exec/trusted-executable	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
@@ -98,24 +98,24 @@ hw/can/sender-app	low	0.0	examples/presentation/documentation/quality-tooling su
 hw/can/transport	critical	100.0	safety/real-time/wire/supervision contract; measured 27/27 scenarios bound; critical traceability closed at 100.00%
 hw/can/viewer	low	100.0	examples/presentation/documentation/quality-tooling surface; measured 96/96 scenarios bound at baseline
 hw/can/viewer-session	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/41 scenarios bound at baseline
-hw/can/virtual-bus	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
+hw/can/virtual-bus	standard	100.0	behavior-bearing operational/user-visible contract; measured 28/28 scenarios bound; standard zero-floor closure (ADR 0142)
 logging/composite-logger	standard	11.76	behavior-bearing operational/user-visible contract; measured 4/34 scenarios bound
 logging/config-api	standard	100.0	behavior-bearing logger config API contract; nested policy composition, canonical placement, legacy JSON readability and unified config registry gate; measured 22/22 scenarios bound
 logging/validated-config	standard	100.0	behavior-bearing logger config contract; parse-don't-validate factories, centralized invariants, validated initializers, registered logger-config JSON schemas and registry v2; measured 22/22 scenarios bound
 logging/config-json	standard	42.85	behavior-bearing operational/user-visible contract; measured 6/14 scenarios bound
 logging/console-logger	standard	15.15	behavior-bearing operational/user-visible contract; measured 5/33 scenarios bound
 logging/file-logger	standard	100.0	behavior-bearing operational/user-visible contract; measured 62/62 scenarios bound at baseline
-logging/format-api	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/4 scenarios bound at baseline
+logging/format-api	standard	100.0	behavior-bearing operational/user-visible contract; measured 4/4 scenarios bound; standard zero-floor closure (ADR 0142)
 logging/com-logger	standard	32.43	behavior-bearing operational/user-visible contract; measured 12/37 scenarios bound
-logging/log-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/29 scenarios bound at baseline
-logging/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
+logging/log-daemon	standard	100.0	behavior-bearing operational/user-visible contract; measured 29/29 scenarios bound; standard zero-floor closure (ADR 0142)
+logging/log-level	standard	100.0	behavior-bearing operational/user-visible contract; measured 6/6 scenarios bound; standard zero-floor closure (ADR 0142)
 logging/log-record	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
-logging/logger-concept	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/27 scenarios bound at baseline
+logging/logger-concept	standard	100.0	behavior-bearing operational/user-visible contract; measured 27/27 scenarios bound; standard zero-floor closure (ADR 0142)
 logging/logger-options	standard	50.0	behavior-bearing operational/user-visible contract; measured 9/18 scenarios bound
 logging/logger-quiescence	critical	100.0	safety/real-time/wire/supervision contract; measured 13/13 scenarios bound; critical traceability closed at 100.00%
 logging/logging-settings	standard	100.0	behavior-bearing operational/user-visible contract; measured 47/47 scenarios bound at baseline
 logging/multi-producer	critical	100.0	safety/real-time/wire/supervision contract; measured 58/58 scenarios bound; critical traceability closed at 100.00%
-logging/null-logger	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/7 scenarios bound at baseline
+logging/null-logger	standard	100.0	behavior-bearing operational/user-visible contract; measured 7/7 scenarios bound; standard zero-floor closure (ADR 0142)
 logging/spam-protection	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
 logview/capture	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
 logview/filtering	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
@@ -132,10 +132,10 @@ metrics/examples	low	0.0	examples/presentation/documentation/quality-tooling sur
 metrics/explicit-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 metrics/exponential-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 25/25 scenarios bound; critical traceability closed at 100.00%
 metrics/com-metric-sink	standard	60.71	behavior-bearing operational/user-visible contract; measured 17/28 scenarios bound
-metrics/metric-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
+metrics/metric-concepts	standard	100.0	behavior-bearing operational/user-visible contract; measured 11/11 scenarios bound; standard zero-floor closure (ADR 0142)
 metrics/metric-labels	standard	100.0	behavior-bearing operational/user-visible contract; measured 6/6 scenarios bound
 metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 85/85 scenarios bound; critical traceability closed at 100.00%
-metrics/metric-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/36 scenarios bound at baseline
+metrics/metric-sinks	standard	100.0	behavior-bearing operational/user-visible contract; measured 36/36 scenarios bound; standard zero-floor closure (ADR 0142)
 metrics/metrics-daemon	standard	18.18	behavior-bearing operational/user-visible contract; measured 2/11 scenarios bound at baseline
 metrics/metrics-settings	standard	61.29	behavior-bearing operational/user-visible contract; measured 19/31 scenarios bound
 metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visible contract; measured 6/6 scenarios bound
@@ -164,7 +164,7 @@ quality/code-structure	low	26.08	examples/presentation/documentation/quality-too
 quality/config-api	standard	100.0	behavior-bearing public construction-config guardrail; multi-module registry schema, data-driven module rule tables, validated types/factories and logging migration; measured 16/16 scenarios bound
 quality/critical-scenario-traceability	standard	100.0	behavior-bearing critical traceability guardrail; permanent critical 100% policy, closure fixtures and fail-closed gates; measured 20/20 scenarios bound
 quality/coverage	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/31 scenarios bound at baseline
-quality/definition-of-done	low	33.73	examples/presentation/documentation/quality-tooling surface; measured 15/70 scenarios bound at baseline; fresh report-only test-cycle ceilings and scheduling refresh (ADR 0138)
+quality/definition-of-done	low	35.29	examples/presentation/documentation/quality-tooling surface; measured 30/85 scenarios bound; fresh report-only test-cycle ceilings and scheduling refresh (ADR 0138); standard zero-bound closure (ADR 0142)
 quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline
 quality/docs-drift	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 quality/docs-export	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/4 scenarios bound at baseline
@@ -184,12 +184,12 @@ quality/storage-format-benchmark	low	0.0	examples/presentation/documentation/qua
 quality/target-ownership	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/18 scenarios bound at baseline
 quality/tidy-baseline	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
 quality/viewer-common	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
-recorder/export	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/47 scenarios bound at baseline
+recorder/export	standard	100.0	behavior-bearing operational/user-visible contract; measured 47/47 scenarios bound; standard zero-floor closure (ADR 0142)
 recorder/raw-storage	critical	100.0	safety/real-time/wire/supervision contract; measured 57/57 scenarios bound; critical traceability closed at 100.00%
-recorder/schema-codegen	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/3 scenarios bound at baseline
+recorder/schema-codegen	standard	100.0	behavior-bearing operational/user-visible contract; measured 3/3 scenarios bound; standard zero-floor closure (ADR 0142)
 recorder/session-tail	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 recorder/telemetry-capture	critical	100.0	safety/real-time/wire/supervision contract; measured 94/94 scenarios bound; critical traceability closed at 100.00%
-recorder/video-storage	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
+recorder/video-storage	standard	100.0	behavior-bearing operational/user-visible contract; measured 31/31 scenarios bound; standard zero-floor closure (ADR 0142)
 sm/ipc	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
 sm/lifecycle	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
 sm/lightweight-state-machine	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
@@ -203,7 +203,7 @@ sm/ucm-coordination	critical	100.0	safety/real-time/wire/supervision contract; m
 synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound; critical traceability closed at 100.00%
 synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound; critical traceability closed at 100.00%
 synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound; critical traceability closed at 100.00%
-tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
+tools/can-support	standard	100.0	behavior-bearing operational/user-visible contract; measured 14/14 scenarios bound; standard zero-floor closure (ADR 0142)
 tools/host-facts	critical	100.0	shared read-only host-fact layer and contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
 tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision contract; measured 39/39 scenarios bound; critical traceability closed at 100.00%
 tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 47/47 scenarios bound; critical traceability closed at 100.00%
@@ -214,14 +214,14 @@ chrono/config-api	standard	100.0	behavior-bearing operational/user-visible contr
 com/spool-config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated spool configs, centralized invariants, registered schema and guardrail; measured 16/16 scenarios bound at baseline
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 tracing/com-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 5/43 scenarios bound
-tracing/record-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
+tracing/record-format	standard	100.0	behavior-bearing operational/user-visible contract; measured 20/20 scenarios bound; standard zero-floor closure (ADR 0142)
 tracing/scoped-span	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 tracing/span-context	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
-tracing/span-enums	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/16 scenarios bound at baseline
-tracing/trace-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
+tracing/span-enums	standard	100.0	behavior-bearing operational/user-visible contract; measured 16/16 scenarios bound; standard zero-floor closure (ADR 0142)
+tracing/trace-daemon	standard	100.0	behavior-bearing operational/user-visible contract; measured 31/31 scenarios bound; standard zero-floor closure (ADR 0142)
 tracing/trace-propagation	critical	100.0	safety/real-time/wire/supervision contract; measured 8/8 scenarios bound; critical traceability closed at 100.00%
-tracing/trace-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
-tracing/tracer-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
+tracing/trace-sinks	standard	100.0	behavior-bearing operational/user-visible contract; measured 28/28 scenarios bound; standard zero-floor closure (ADR 0142)
+tracing/tracer-concepts	standard	100.0	behavior-bearing operational/user-visible contract; measured 11/11 scenarios bound; standard zero-floor closure (ADR 0142)
 tracing/tracer-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 53/53 scenarios bound; critical traceability closed at 100.00%
 tracing/tracing-settings	standard	63.63	behavior-bearing operational/user-visible contract; measured 21/33 scenarios bound
 videoview/capture	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
@@ -249,3 +249,4 @@ quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guar
 quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound
 quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 2 179-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139, ADR 0140, ADR 0141 docs/tests; measured 20/20 scenarios bound
 quality/platform-support	standard	100.0	behavior-bearing platform/configuration guardrail; Linux-only Tier 1/Tier 2 contract, fail-closed non-Linux configure guard, Base/Full/Stub profile guarantees, synchronized 18-module config map and truthful active docs (ADR 0141); measured 12/12 scenarios bound
+quality/standard-scenario-traceability	standard	100.0	behavior-bearing standard traceability guardrail; 39 baseline standard zero-floor capabilities closed 658/658, CMake-indexed tool-local scanner and ratcheted floors; measured 20/20 scenarios bound (ADR 0142)

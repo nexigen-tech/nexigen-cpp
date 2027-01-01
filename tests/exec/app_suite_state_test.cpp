@@ -179,6 +179,7 @@ void test_initial_state_selection() {
     std::string suite_dir;
     NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
+        // @scenario exec/process-types#Daemon expected to stay up
         NX_CHECK(wait_until(
             [&] {
                 return find_app(read_status(suite_dir), "initial_app").state ==
@@ -827,12 +828,15 @@ void test_failure_impact_restarts_suite() {
     }
     // Unrecoverable State (spec exec/process-types): the failure path must
     // terminate the still-running managed process and invoke the project hook.
+    // @scenario exec/process-types#Manager enters Unrecoverable State
     NX_CHECK(find_app(status, "healthy").state == nexigen::contracts::AppState::Stopped);
     const std::string log_path = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
     NX_CHECK(wait_until([&] { return contains(read_text(log_path), "event=unrecoverable_state"); },
                         5000));
     // @scenario exec/logging#Whole-suite restart is recorded
     // @scenario exec/logging#Application exit is recorded
+    // @scenario exec/process-types#Daemon dies mid-phase
+    // @scenario exec/process-types#Non-zero exit is a failure
     NX_CHECK(wait_until(
         [&] {
             const std::string text = read_text(log_path);
@@ -879,6 +883,7 @@ void test_clean_exit_is_final() {
         return;
     }
 
+    // @scenario exec/process-types#Oneshot exiting zero is success
     NX_CHECK(wait_until(
         [&] {
             const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "clean");
@@ -918,6 +923,7 @@ void test_daemon_exit_is_unexpected() {
 
     // A daemon exiting 0 without a stop request is an unexpected
     // self-termination, not a normal exit.
+    // @scenario exec/process-types#Daemon terminating before readiness is a failure
     NX_CHECK(wait_until(
         [&] {
             return find_app(read_status(suite_dir), "daemon").state ==
@@ -937,6 +943,7 @@ void test_execution_state_tracker() {
     exec::ExecutionStateTracker tracker;
     tracker.register_process("sensor", exec::ProcessType::Daemon);
     tracker.register_process("setup", exec::ProcessType::Oneshot);
+    // @scenario exec/subareas#Existing tracker behavior is unchanged
     NX_CHECK(tracker.process_count() == 2U);
     NX_CHECK(!tracker.ready("sensor"));
     NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Unknown);
@@ -954,6 +961,7 @@ void test_execution_state_tracker() {
     NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Running);
     NX_CHECK(!tracker.run_confirmed());
 
+    // @scenario exec/process-types#All processes ready confirms the switch
     NX_CHECK(tracker.on_exit("setup", 0));
     NX_CHECK(tracker.state("setup") == nexigen::contracts::AppState::Exited);
     NX_CHECK(tracker.run_confirmed());
@@ -991,17 +999,22 @@ void test_execution_state_tracker() {
     // Reporting and non-reporting are independent of termination behavior.
     tracker.register_process("reporting_daemon", exec::ProcessType::Daemon, true);
     tracker.on_launch("reporting_daemon");
+    // @scenario exec/process-types#Reporting process lifecycle
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Starting);
+    // @scenario exec/process-types#Daemon reports readiness before serving
     NX_CHECK(
         tracker.report_execution_state("reporting_daemon", nexigen::contracts::AppState::Running));
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Running);
 
     tracker.register_process("nonreporting_daemon", exec::ProcessType::Daemon, false);
     tracker.on_launch("nonreporting_daemon");
+    // @scenario exec/process-types#Non-reporting daemon starts running
     NX_CHECK(tracker.process_state("nonreporting_daemon") == exec::ProcessState::Running);
     NX_CHECK(tracker.state("nonreporting_daemon") == nexigen::contracts::AppState::Running);
     NX_CHECK(!tracker.report_execution_state("nonreporting_daemon",
                                              nexigen::contracts::AppState::Running));
+    // @scenario exec/process-types#Non-reporting process report is rejected
+    NX_CHECK(tracker.process_state("nonreporting_daemon") == exec::ProcessState::Running);
 
     tracker.on_stop("reporting_daemon");
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Terminating);
@@ -1018,6 +1031,22 @@ void test_execution_state_tracker() {
     NX_CHECK(tracker.config("configured_daemon") == &config);
     NX_CHECK(tracker.attempt("configured_daemon") == 2U);
     NX_CHECK(std::format("{}", tracker) == tracker.to_string());
+
+    // Non-reporting lifecycle: Running after creation, then Terminating/Terminated.
+    {
+        exec::ExecutionStateTracker lifecycle;
+        lifecycle.register_process("nonreporting_lifecycle", exec::ProcessType::Daemon, false);
+        NX_CHECK(lifecycle.process_state("nonreporting_lifecycle") == exec::ProcessState::Idle);
+        lifecycle.on_launch("nonreporting_lifecycle");
+        // @scenario exec/process-types#Non-reporting process lifecycle
+        NX_CHECK(lifecycle.process_state("nonreporting_lifecycle") == exec::ProcessState::Running);
+        lifecycle.on_stop("nonreporting_lifecycle");
+        NX_CHECK(lifecycle.process_state("nonreporting_lifecycle") ==
+                 exec::ProcessState::Terminating);
+        lifecycle.on_reaped("nonreporting_lifecycle");
+        NX_CHECK(lifecycle.process_state("nonreporting_lifecycle") ==
+                 exec::ProcessState::Terminated);
+    }
 }
 
 void test_unrecoverable_state() {

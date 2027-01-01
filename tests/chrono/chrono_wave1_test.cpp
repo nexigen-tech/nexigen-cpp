@@ -358,6 +358,7 @@ void test_wave1_provider() {
             const Snapshot& snap = sink.snapshots.back();
             const std::int64_t rebuilt =
                 static_cast<std::int64_t>(snap.stamp.nanoseconds()) + snap.realtime_offset_ns;
+            // @scenario chrono/chrono-snapshot#Re-binding reproduces wall-clock time
             NX_CHECK(rebuilt >= before_ns - 2'000'000LL);
             NX_CHECK(rebuilt <= after_ns + 2'000'000LL);
         }
@@ -665,6 +666,27 @@ void test_wave1_provider_authority_and_config() {
         }
         // @scenario chrono/provider#Destruction delivers no hidden snapshot
         NX_CHECK(sink.snapshots.size() == 1U);
+    }
+    {
+        const char* settings_path = "/tmp/opencode/chrono-settings-snapshot-trace.json";
+        NX_CHECK(write_file(settings_path, R"({"collect_interval_ns":0,"kind":"manual"})"));
+        Settings settings;
+        NX_CHECK(load_chrono_settings(core::SettingsPath{settings_path}, settings).has_value());
+        const auto validated = make_validated_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            NullSink sink;
+            Provider<> provider{*validated, sink};
+            NX_CHECK(provider.prepare().has_value());
+            const std::size_t before = g_alloc_used;
+            for (int i = 0; i < 32; ++i) {
+                NX_CHECK(provider.snapshot_now().has_value());
+            }
+            // @scenario chrono/chrono-settings#Snapshot path is untouched
+            // @scenario core/settings-vocabulary#Hot paths are untouched
+            NX_CHECK(g_alloc_used == before);
+        }
+        ::unlink(settings_path);
     }
 }
 

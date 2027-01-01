@@ -799,6 +799,9 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_test(NAME nexigen_hw_can_bridge_tests COMMAND nexigen_hw_can_bridge_tests)
     set_tests_properties(nexigen_hw_can_bridge_tests PROPERTIES TIMEOUT 60 LABELS "hw;can")
     nexigen_test_mutual_exclusion(nexigen_hw_can_bridge_tests)
+    # The full-queue assertion races the publisher worker unless main and worker
+    # share one CPU; isolate this test the same way as nexigen_can_client_tests.
+    set_tests_properties(nexigen_hw_can_bridge_tests PROPERTIES PROCESSOR_AFFINITY TRUE)
 
     add_executable(nexigen_can_client_tests tools/can_client_test.cpp)
     target_link_libraries(nexigen_can_client_tests PRIVATE nexigen_can_tool_support nexigen_hw_can_com Threads::Threads)
@@ -1593,6 +1596,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
                 "${PROJECT_SOURCE_DIR}/tests/quality/critical_scenario_traceability_test.py")
     set_tests_properties(nexigen_critical_scenario_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+
+    # Standard scenario traceability closure and fail-closed policy fixtures
+    # (spec quality/standard-scenario-traceability, ADR 0142).
+    add_test(NAME nexigen_standard_scenario_traceability_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/standard_scenario_traceability_test.py")
+    set_tests_properties(nexigen_standard_scenario_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 
     # Module layering gate (spec quality/module-layering): the rank table, the
@@ -2679,6 +2690,10 @@ else()
     add_test(NAME nexigen_critical_scenario_traceability_test
         COMMAND sh -c "echo 'critical scenario traceability test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_critical_scenario_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_standard_scenario_traceability_test
+        COMMAND sh -c "echo 'standard scenario traceability test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_standard_scenario_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")

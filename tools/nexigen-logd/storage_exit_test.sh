@@ -28,7 +28,11 @@ if ! command -v stdbuf >/dev/null 2>&1; then
     exit 2
 fi
 # Line-buffer stdout so the listening line is observable before SIGTERM; the
-# test must send the signal only after startup has finished.
+# test must send the signal only after startup has finished. stdbuf preloads
+# libstdbuf, so let the sanitizer runtime accept a preloaded helper library.
+if [[ "${ASAN_OPTIONS:-}" != *verify_asan_link_order=* ]]; then
+    export ASAN_OPTIONS="${ASAN_OPTIONS:+${ASAN_OPTIONS}:}verify_asan_link_order=0"
+fi
 stdbuf -oL -eL "$BIN" --config "$CFG" >"$DIR/out" 2>&1 &
 PID=$!
 

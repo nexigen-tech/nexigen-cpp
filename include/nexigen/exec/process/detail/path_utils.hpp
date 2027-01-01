@@ -138,7 +138,7 @@ inline constexpr std::size_t max_path_bytes = 511;
 
 /// @brief Deterministic instance control directory.
 ///
-/// @param run_dir Absolute run directory.
+/// @param run_dir Absolute run directory (trailing `/` separators are trimmed).
 /// @param app Application name.
 /// @param instance Instance id.
 /// @return `<run_dir>/<app>/<instance>`.
@@ -146,7 +146,11 @@ inline constexpr std::size_t max_path_bytes = 511;
 ///       is deterministic".
 [[nodiscard]] inline std::string instance_dir_path(std::string_view run_dir, std::string_view app,
                                                    std::string_view instance) {
-    return std::string(run_dir) + "/" + std::string(app) + "/" + std::string(instance);
+    std::string base(run_dir);
+    while (!base.empty() && base.back() == '/') {
+        base.pop_back();
+    }
+    return base + "/" + std::string(app) + "/" + std::string(instance);
 }
 
 } // namespace nexigen::exec::detail

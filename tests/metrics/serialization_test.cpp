@@ -362,13 +362,18 @@ void test_sink_kind_matrix() {
         std::string line;
         NX_CHECK(static_cast<bool>(std::getline(input, line)));
         const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+        // @scenario metrics/metric-sinks#Scalar and state records stay compatible
         NX_CHECK(!parsed.is_discarded());
         NX_CHECK(parsed["records"].size() == 7U);
+        NX_CHECK(parsed["records"][0]["concurrency"] == "SingleThreaded");
+        NX_CHECK(parsed["records"][1]["concurrency"] == "SingleThreaded");
+        NX_CHECK(parsed["records"][6]["concurrency"] == "SingleThreaded");
         NX_CHECK(parsed["records"][0]["value"] == std::numeric_limits<std::uint64_t>::max());
         NX_CHECK(parsed["records"][0]["unit"] == "count");
         NX_CHECK(!parsed["records"][1].contains("unit"));
         NX_CHECK(parsed["records"][3].contains("std"));
         NX_CHECK(parsed["records"][4].contains("p999"));
+        // @scenario metrics/metric-sinks#State records serialize their value
         NX_CHECK(parsed["records"][6]["kind"] == "State");
         NX_CHECK(parsed["records"][6]["value"] == "degraded");
         NX_CHECK(!parsed["records"][6].contains("count"));

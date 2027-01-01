@@ -694,6 +694,12 @@ class QualityGatesDocsGateTest(unittest.TestCase):
         rus = (REPO_ROOT / "docs/project-overview-rus.md").read_text(encoding="utf-8")
         self.assertIn("40", architecture)
         self.assertIn("40", rus)
+        quality_gates_doc = (REPO_ROOT / "docs/agents/quality-gates.md").read_text(
+            encoding="utf-8")
+        for needle in ("CMake-indexed tool-local test sources",
+                       "standard zero-floor", "ADR 0142",
+                       "standard_scenario_traceability_test"):
+            self.assertIn(needle, quality_gates_doc, needle)
 
     # @scenario quality/quality-gates-doc-parity#Historical analysis snapshots are visibly marked
     def test_historical_analysis_snapshots_are_marked(self) -> None:
@@ -910,6 +916,12 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             capture_output=True, text=True, timeout=60)
         allowed = (
             r"^include/nexigen/core/http_parse\.hpp$|"
+            r"^src/chrono/civil_time\.cpp$|"
+            r"^include/nexigen/exec/process/detail/path_utils\.hpp$|"
+            r"^tools/nexigen-canvbus/main\.cpp$|"
+            r"^tools/nexigen-logd/storage_exit_test\.sh$|"
+            r"^tools/nexigen-export/(?:export_cli_test\.cpp|cli_errors_test\.sh|"
+            r"mcap_output_test\.cpp)$|"
             r"^include/nexigen/hub/|^src/hub/|^tools/CMakeLists\.txt$|^tools/nexigen-hub/|"
             r"^src/[^/]+/CMakeLists\.txt$|"
             r"^src/[^/]+/com/CMakeLists\.txt$|"

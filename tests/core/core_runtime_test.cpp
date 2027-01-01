@@ -1422,6 +1422,7 @@ void test_worker_thread_loop_path_no_alloc() {
     for (int i = 0; i < 2000 && iterations.load(std::memory_order_acquire) == 0U; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     }
+    // @scenario core/serialization#Vocabulary is cold-path only
     // @scenario core/worker-thread#The loop path adds no work
     NX_CHECK(iterations.load(std::memory_order_acquire) == 100'000U);
     NX_CHECK(alloc_delta.load(std::memory_order_acquire) == 0);

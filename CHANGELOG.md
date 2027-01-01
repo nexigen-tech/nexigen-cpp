@@ -1,3 +1,45 @@
+## Unreleased — close-standard-scenario-traceability
+
+- **Standard traceability closure (ADR 0142):** bound all 658 previously
+  unbound scenarios of the 39 baseline standard zero-floor capabilities
+  (`app/telemetry-layout`, `chrono/*`, `core/*`, `diagnostics/*`, `exec/*`,
+  `hw/can/virtual-bus`, `logging/*`, `metrics/*`, `recorder/*`,
+  `tools/can-support`, `tracing/*`) with assertion-level `@scenario`
+  annotations in existing tests first and focused tests only for real gaps;
+  `quality/traceability-risk.tsv` records floor `100.0` with current `N/N`
+  reasons for all 39 rows (ADR 0142), and `--update-floors` raises the global
+  (80.91), `tier:standard` (88.17) and affected module floors to truncated
+  measured shares without lowering any floor; `tier:critical`
+  (`100.0/100.0/2027-12-31`) and `tier:low` (19.89) stay unchanged. Added
+  capability `quality/standard-scenario-traceability` (5 requirements / 20
+  scenarios), the standard zero-bound closure requirement to
+  `quality/definition-of-done` (1 requirement / 2 scenarios),
+  `tests/quality/standard_scenario_traceability_test.py` (22 annotations,
+  registered as `nexigen_standard_scenario_traceability_test` in both Python
+  CTest branches) and the corrected MODIFIED `app/telemetry-layout` spec delta
+  (`NEXIGEN_EXEC_DIR`, metrics/traces resolution, launch-time derivation).
+- **CMake-indexed tool-local annotation scanning:** `cmake/gen_scenario_map.py`
+  now scans CMake-indexed tool-local test sources outside `tests/` and
+  `tools/*/tests/` that resolve to a registered CTest owner, failing closed on
+  ambiguous owners and never scanning non-test or unregistered tool sources;
+  `quality/traceability.tsv` lists the `recorder/export` export CLI test
+  owners (`nexigen_export_cli`, `nexigen_export_cli_errors`,
+  `nexigen_export_mcap` as annotated) and `cmake/check_traceability.py`
+  recognizes `tools/CMakeLists.txt` registrations. Bound `recorder/export`
+  47/47 through those owners with self-test and end-to-end fixture coverage.
+- **Docs and records:** ADR 0142 and its index row, `docs/agents/quality-gates.md`
+  scanner/closure prose and generated numeric summary, refreshed active facts
+  regions and the paired Russian overview export; no new public header, schema,
+  platform contract or build budget changed. The extreme-bound
+  `chrono/time-format` assertion exposed a signed `int64` overflow in
+  `civil_from_utc_ns` at `INT64_MIN`; fixed minimally with floor-adjusted
+  remainder arithmetic in `src/chrono/civil_time.cpp`. Verification follow-up
+  also fixed trailing-slash launch/suite instance-directory derivation, made
+  `nexigen-canvbus --external` periodic with repeated-frame e2e coverage,
+  named capability/scenario in unresolved/ambiguous scanner diagnostics, and
+  added the shared production `parse_trace_line` canonical/legacy classifier
+  used by `SpanRecord::from_json` and trace-sink tests.
+
 ## Unreleased — platform-support-and-build-profiles
 
 - **Platform contract (ADR 0141):** documented Linux x86-64 as the sole Tier 1

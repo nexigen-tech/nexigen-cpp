@@ -10,12 +10,14 @@ void check_wire_struct_serialization() {
     check_recorder_enum_vocabulary<RecorderFormat>();
     check_recorder_enum_vocabulary<TimeDomain>();
     check_recorder_enum_vocabulary<RecordType>();
+    // @scenario recorder/video-storage#Video enums round-trip
     check_recorder_enum_vocabulary<GapReason>();
     check_recorder_enum_vocabulary<VideoCodec>();
     check_recorder_enum_vocabulary<BitstreamFormat>();
     check_recorder_enum_vocabulary<VideoCrcMode>();
     check_recorder_enum_vocabulary<DatasetKind>();
     check_recorder_enum_vocabulary<RetentionPolicy>();
+    // @scenario recorder/export#Export formats round-trip
     check_recorder_enum_vocabulary<ExportFormat>();
     check_recorder_enum_vocabulary<VideoExportFormat>();
     for (const auto& entry : nexigen::core::EnumTraits<nexigen::chrono::TimeDomainClass>::entries) {
@@ -89,6 +91,7 @@ void check_wire_struct_serialization() {
     frame.config_epoch = 3U;
     NX_CHECK(!frame.to_string().empty());
     {
+        // @scenario recorder/video-storage#Frame reference round-trips
         const nlohmann::json j = frame;
         VideoFrameRef back{};
         from_json(j, back);
@@ -112,6 +115,7 @@ void check_wire_struct_serialization() {
     config.extradata[2] = 0xCCU;
     NX_CHECK(!config.to_string().empty());
     {
+        // @scenario recorder/video-storage#Stream configuration round-trips
         const nlohmann::json j = config;
         VideoStreamConfig back{};
         from_json(j, back);
@@ -370,6 +374,7 @@ void check_dataset_serialization() {
     NX_CHECK(!dataset.to_string().empty());
     NX_CHECK(nexigen::recorder::to_string(dataset) == dataset.to_string());
     {
+        // @scenario recorder/export#Dataset information round-trips
         const nlohmann::json j = dataset;
         DatasetInfo back{};
         from_json(j, back);

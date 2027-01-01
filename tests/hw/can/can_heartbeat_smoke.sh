@@ -72,6 +72,7 @@ wait_for_log "$root/rx.out" "tracing started" "${pids[-1]}" "receiver"
 "$mon_bin" --app-id CANMON --channel can0=can0 --embedded --json >"$root/mon.out" 2>&1 & mon_pid=$!; pids+=($mon_pid)
 wait_for_log "$root/mon.out" "tracing started" "$mon_pid" "monitor"
 # @scenario hw/can/bus#Idle bus produces a heartbeat
+# @scenario hw/can/virtual-bus#Idle channel produces heartbeats
 wait_for_heartbeats "$root/mon.out" "$mon_pid"
 for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
 for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
@@ -88,6 +89,7 @@ for line in open(sys.argv[1], encoding="utf-8", errors="ignore"):
 if len(values) < 2:
     print(f"heartbeat smoke: expected >=2 BusIdle, got {len(values)}", file=sys.stderr)
     sys.exit(1)
+# @scenario hw/can/virtual-bus#Heartbeat duration grows
 if any(b <= a for a, b in zip(values, values[1:])):
     print(f"heartbeat smoke: idle durations not growing: {values}", file=sys.stderr)
     sys.exit(1)

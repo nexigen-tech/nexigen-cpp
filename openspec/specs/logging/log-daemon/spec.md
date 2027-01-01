@@ -193,12 +193,12 @@ return non-zero when the storage-error counter is non-zero, else zero; `stopped
 
 ### Requirement: LogDaemon diagnostics
 
-The `LogDaemon` SHALL provide a cold-path `to_string()` member plus free helper and a `std::formatter` specialization reporting the subscription service and the active output directory.
+The `nexigen-logd` executable SHALL report its subscription service and active output directory in a cold-path startup line, and report the terminal storage-error and skipped-line counters in its stop summary. It does not expose a `LogDaemon` value type, free helper or formatter.
 
 #### Scenario: Daemon renders its state
 
-- **WHEN** `to_string()` and `std::format("{}", daemon)` are evaluated
-- **THEN** the text names the service and the output directory, and the formatter output equals the member output
+- **WHEN** `nexigen-logd` starts and later stops through its graceful SIGTERM path
+- **THEN** the startup line names the service and the output directory and the stop summary reports the storage-error and skipped-line counters
 
 ### Requirement: LogDaemon main thread applies a configurable spec
 

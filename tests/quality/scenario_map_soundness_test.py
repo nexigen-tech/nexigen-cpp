@@ -265,6 +265,76 @@ class ScenarioMapSoundnessTest(unittest.TestCase):
         self.assertIn("clang", traced.stdout)
 
 
+    def test_tool_local_registered_source_binds(self) -> None:
+        fixture = self.fixture()
+        fixture.write("openspec/specs/core/result/spec.md",
+                      "# spec\n#### Scenario: Tool-local scenario\n")
+        fixture.write("tests/CMakeLists.txt", "")
+        fixture.write("tools/nexigen-demo/CMakeLists.txt",
+                      "add_executable(nexigen_demo_cli_tests cli_test.cpp)\n"
+                      "add_test(NAME nexigen_demo_cli COMMAND nexigen_demo_cli_tests)\n")
+        fixture.write("tools/nexigen-demo/cli_test.cpp",
+                      annotation_line("//", "core/result", "Tool-local scenario") +
+                      "void test() {}\n")
+        fixture.write("quality/traceability.tsv",
+                      "# capability\ttests\tnote\ncore/result\tnexigen_demo_cli\t\n")
+        fixture.write_risk("core/result")
+        result = run_gate(GEN_MAP, fixture.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        mapping = (fixture.root / "quality" / "scenario-map.tsv").read_text(encoding="utf-8")
+        self.assertIn("core/result\tTool-local scenario\tnexigen_demo_cli\t"
+                      "tools/nexigen-demo/cli_test.cpp\t1", mapping)
+        traced = run_gate(CHECK_TRACEABILITY, fixture.root)
+        self.assertEqual(traced.returncode, 0, traced.stdout + traced.stderr)
+
+    def test_tool_local_ambiguous_owner_fails(self) -> None:
+        fixture = self.fixture()
+        fixture.write("openspec/specs/core/result/spec.md",
+                      "# spec\n#### Scenario: Ambiguous tool-local scenario\n")
+        fixture.write("tests/CMakeLists.txt", "")
+        fixture.write("tools/nexigen-demo/CMakeLists.txt",
+                      "add_test(NAME nexigen_demo_a COMMAND bash "
+                      "${CMAKE_CURRENT_SOURCE_DIR}/shared.sh)\n"
+                      "add_test(NAME nexigen_demo_b COMMAND bash "
+                      "${CMAKE_CURRENT_SOURCE_DIR}/shared.sh)\n")
+        fixture.write("tools/nexigen-demo/shared.sh",
+                      annotation_line("#", "core/result", "Ambiguous tool-local scenario"))
+        fixture.write("quality/traceability.tsv",
+                      "# capability\ttests\tnote\n"
+                      "core/result\tnexigen_demo_a,nexigen_demo_b\t\n")
+        fixture.write_risk("core/result")
+        result = run_gate(GEN_MAP, fixture.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ambiguous annotation owner", result.stdout)
+        self.assertIn("tools/nexigen-demo/shared.sh", result.stdout)
+        self.assertIn("nexigen_demo_a", result.stdout)
+        self.assertIn("nexigen_demo_b", result.stdout)
+
+    def test_tool_local_non_test_source_does_not_count(self) -> None:
+        fixture = self.fixture()
+        fixture.base(
+            spec="# spec\n#### Scenario: Success is representable\n"
+                 "#### Scenario: Production annotation ignored\n"
+                 "#### Scenario: Unregistered annotation ignored\n")
+        fixture.write("tools/nexigen-demo/CMakeLists.txt",
+                      "add_executable(nexigen_demo main.cpp)\n")
+        fixture.write("tools/nexigen-demo/main.cpp",
+                      annotation_line("//", "core/result", "Production annotation ignored") +
+                      "int main() {}\n")
+        fixture.write("tools/nexigen-demo/unregistered.cpp",
+                      annotation_line("//", "core/result", "Unregistered annotation ignored"))
+        result = run_gate(GEN_MAP, fixture.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("core/result bound share 33.33% is below floor 100.00%",
+                      result.stdout)
+        self.assertNotIn("ambiguous annotation owner", result.stdout)
+        self.assertNotIn("unresolved annotation source", result.stdout)
+        self.assertNotIn("unknown scenario", result.stdout)
+        self.assertNotIn("tools/nexigen-demo/main.cpp", result.stdout)
+        self.assertNotIn("tools/nexigen-demo/unregistered.cpp", result.stdout)
+        self.assertFalse((fixture.root / "quality" / "scenario-map.tsv").exists())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--self-test", action="store_true")

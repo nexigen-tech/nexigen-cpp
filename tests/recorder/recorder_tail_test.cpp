@@ -723,6 +723,7 @@ void test_bounds_decoding_and_errors() {
             unknown_tail->poll([](const recorder::SessionTailRecord&) { return true; },
                                [](const recorder::TailGap&) { return true; });
         CHECK(!status.has_value());
+        // @scenario recorder/export#Unknown schema is an error
         CHECK(unknown_tail->last_error().find("channel=3") != std::string_view::npos);
         CHECK(unknown_tail->last_error().find("schema_id=77") != std::string_view::npos);
     }

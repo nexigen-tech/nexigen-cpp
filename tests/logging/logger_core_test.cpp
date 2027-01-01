@@ -69,6 +69,7 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
                      std::size_t expected_message_capacity, const char* expected_name) {
     wait_writer(logger);
     NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    // @scenario logging/logger-concept#A clean sink reports zero
     NX_CHECK(logger.skipped_records() == 0U); // a clean sink tracks no skips
 
     // Compile-time capacities are shared through the core.
@@ -209,10 +210,14 @@ concept HasFlushDiagnostic = requires(T logger) {
     { logger.flush_diagnostic() } -> std::same_as<std::string_view>;
 };
 
+// @scenario logging/logger-concept#Explicit config compiles for every logger
 static_assert(HasExplicitConfigInitializer<ConsoleLogger<>>,
               "ConsoleLogger must accept an explicit Config");
 static_assert(HasExplicitConfigInitializer<FileLogger<>>,
               "FileLogger must accept an explicit Config");
+static_assert(HasExplicitConfigInitializer<ComLogger<>>,
+              "ComLogger must accept an explicit Config");
+// @scenario logging/logger-concept#Console has no zero-argument config overload
 static_assert(!HasZeroArgInitializer<ConsoleLogger<>>,
               "ConsoleLogger must not expose a zero-argument initialize()");
 
@@ -225,10 +230,12 @@ void test_startup_diagnostics() {
     const core::Status rejected = file.initialize(bad);
     NX_CHECK(!rejected.has_value());
     NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
+    // @scenario logging/logger-concept#Invalid file config names the field
     NX_CHECK(file.startup_diagnostic() == "base_dir");
     NX_CHECK(!file.writer_started());
     const std::string file_failed = file.to_string();
     NX_CHECK(file_failed.find("skipped=0") != std::string::npos);
+    // @scenario logging/logger-concept#Failed initialization renders the reason
     NX_CHECK(file_failed.find("startup=base_dir") != std::string::npos);
 
     // A valid console configuration initializes and exposes no startup
@@ -237,7 +244,9 @@ void test_startup_diagnostics() {
     ConsoleLogger<64, 128> console{};
     ConsoleLogDraft console_cfg{};
     NX_CHECK(console.initialize(console_cfg).has_value());
+    // @scenario logging/logger-concept#Successful initialization clears the diagnostic
     NX_CHECK(console.startup_diagnostic().empty());
+    // @scenario logging/logger-concept#Successful initialization omits startup
     NX_CHECK(console.to_string().find("startup=") == std::string::npos);
     NX_CHECK(console.quiesce().has_value());
 

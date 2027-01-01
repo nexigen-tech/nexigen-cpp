@@ -199,6 +199,15 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
         self.assertIn("core/result", result.stdout)
         self.assertIn("critical floor decreased from 100 to 50", result.stdout)
 
+    def test_zero_floor_standard_closure_raised_to_100_is_accepted(self) -> None:
+        fixture = self.fixture(risk_floor="100.0")
+        fixture.risk_baseline("core/result\tstandard\t0.0\tfixture risk\n")
+        fixture.ratchet(["traceability.scenario\t-\t50.0\t50.0\t-\t-"])
+        fixture.ratchet_baseline(["traceability.scenario\t-\t0.0\t0.0\t-\t-"])
+        result = run_check_ratchet(fixture.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1 gates accepted; 1 risk floors accepted", result.stdout)
+
     def test_removed_risk_row_is_rejected(self) -> None:
         fixture = self.fixture()
         fixture.risk_baseline("core/result\tstandard\t0.0\tfixture risk\n")

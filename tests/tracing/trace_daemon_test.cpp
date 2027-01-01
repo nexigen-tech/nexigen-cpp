@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -73,6 +74,19 @@ namespace {
 using tracing::SpanFrame;
 using tracing::SpanRecord;
 using tracing::TraceDaemonDraft;
+
+[[nodiscard]] std::filesystem::path trace_daemon_test_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
 
 constexpr const char* temp_root = "/tmp/opencode/nexigen-trace-daemon-tests";
 
@@ -185,12 +199,21 @@ std::uint32_t count_dumps(const std::string& directory) {
 
 void test_config() {
     TraceDaemonDraft config{};
+    // @scenario tracing/trace-daemon#Valid configuration passes validation
     NX_CHECK(config.validate().has_value());
     NX_CHECK(config.to_string().find("Nexigen/SM/Recovery") != std::string::npos);
     NX_CHECK(config.to_string().find(config.time_base_segment_name) != std::string::npos);
+    // @scenario tracing/trace-daemon#Formatter matches the member diagnostic
     NX_CHECK(std::format("{}", config) == config.to_string());
     NX_CHECK(tracing::to_string(config) == config.to_string());
+    NX_CHECK(config.to_string().find("interval_ms=" + std::to_string(config.drain_interval_ms)) !=
+             std::string::npos);
+    NX_CHECK(
+        config.to_string().find("ring_records=" + std::to_string(config.ring_capacity_records)) !=
+        std::string::npos);
+    NX_CHECK(config.to_string().find(config.dump_directory) != std::string::npos);
 
+    // @scenario tracing/trace-daemon#Invalid configuration is rejected before startup
     TraceDaemonDraft invalid = config;
     invalid.service_name.clear();
     NX_CHECK(!invalid.validate().has_value());
@@ -201,6 +224,7 @@ void test_config() {
     invalid.app_name.clear();
     NX_CHECK(!invalid.validate().has_value());
     invalid = config;
+    // @scenario tracing/trace-daemon#The drain timer is configurable within bounds
     invalid.drain_interval_ms = 4U;
     NX_CHECK(!invalid.validate().has_value());
     invalid = config;
@@ -237,6 +261,7 @@ void test_config() {
     invalid.time_base_segment_name = "/" + std::string(254U, 't'); // 255 bytes
     NX_CHECK(invalid.validate().has_value());
 
+    // @scenario tracing/trace-daemon#Configuration round-trips through JSON
     nlohmann::json json{};
     tracing::to_json(json, config);
     TraceDaemonDraft parsed{};
@@ -260,6 +285,7 @@ void test_config() {
 
     // A valid object that omits fields updates only the present ones; the
     // omitted fields keep the destination's prior values (not the defaults).
+    // @scenario tracing/trace-daemon#Missing fields keep their prior value
     TraceDaemonDraft partial = config;
     partial.service_name = "Nexigen/Test/PartialDaemon";
     partial.drain_interval_ms = 7U;
@@ -389,6 +415,7 @@ void test_ring() {
     for (std::uint64_t i = 0; i < 6U; ++i) {
         ring.push(make_frame(i, 1000U + i, "ring"));
     }
+    // @scenario tracing/trace-daemon#Capacity is enforced with oldest eviction
     NX_CHECK(ring.count() == 4U);
     NX_CHECK(ring.overwritten() == 2U);
     NX_CHECK(ring.at(0U).sequence == 2U);
@@ -431,6 +458,7 @@ void test_ring() {
     for (std::uint64_t i = 0; i < 1000U; ++i) {
         ring.push(make_frame(i, i, "alloc"));
     }
+    // @scenario tracing/trace-daemon#Pushing allocates nothing
     NX_CHECK(arena_used() == before);
 }
 
@@ -452,6 +480,7 @@ void test_dump() {
     tdetail::TraceDumpHeader header{};
     std::vector<SpanFrame> frames;
     NX_CHECK(read_dump(path, header, frames));
+    // @scenario tracing/trace-daemon#Header describes the retained window
     NX_CHECK(header.flags == 1U);
     NX_CHECK(header.frame_count == 4U);
     NX_CHECK(header.first_start_ns == 1000U);
@@ -461,11 +490,37 @@ void test_dump() {
     NX_CHECK(header.trigger_ts_ns == 777U);
     NX_CHECK(header.boot_token == nexigen::chrono::current_boot_token());
     NX_CHECK(frames.size() == 4U);
+    // @scenario tracing/trace-daemon#Snapshot order is chronological
     for (std::size_t i = 0; i < frames.size(); ++i) {
         NX_CHECK(frames[i].sequence == i);
         NX_CHECK(frames[i].start_ns == 1000U + i * 100U);
         NX_CHECK(frames[i].name_view() == "dump");
         NX_CHECK(frames[i].app_id_text() == "TEST");
+    }
+
+    // @scenario tracing/trace-daemon#Frames round-trip through the file
+    {
+        tdetail::SpanRing roundtrip_ring{2U};
+        std::array<SpanFrame, 2> originals{make_frame(10U, 2000U, "rt-a"),
+                                           make_frame(11U, 2100U, "rt-b")};
+        originals[0].kind = tracing::SpanKind::Client;
+        originals[0].status = tracing::SpanStatus::Error;
+        originals[0].attribute_count = 1U;
+        static_cast<void>(originals[0].attributes[0].store("k", std::int64_t{7}));
+        for (const SpanFrame& frame : originals) {
+            roundtrip_ring.push(frame);
+        }
+        const std::string rt_path = dir + "/incident_trace_rt.nxtr";
+        NX_CHECK(tdetail::write_trace_dump(rt_path, roundtrip_ring, "RT", 9U).has_value());
+        tdetail::TraceDumpHeader rt_header{};
+        std::vector<SpanFrame> rt_frames;
+        NX_CHECK(read_dump(rt_path, rt_header, rt_frames));
+        NX_CHECK(rt_frames.size() == originals.size());
+        if (rt_frames.size() == originals.size()) {
+            for (std::size_t i = 0; i < originals.size(); ++i) {
+                NX_CHECK(std::memcmp(&rt_frames[i], &originals[i], sizeof(SpanFrame)) == 0);
+            }
+        }
     }
 
     // Unknown magic/version must be detectable, not silently interpreted.
@@ -485,6 +540,7 @@ void test_dump() {
     }
     tdetail::TraceDumpHeader ignored_header{};
     std::vector<SpanFrame> ignored_frames;
+    // @scenario tracing/trace-daemon#Unknown format is detectable
     NX_CHECK(!read_dump(corrupt_magic, ignored_header, ignored_frames));
     NX_CHECK(!read_dump(corrupt_version, ignored_header, ignored_frames));
 
@@ -519,17 +575,25 @@ void test_naming_and_pruning() {
     }
     std::ofstream((dir + "/unrelated.txt").c_str(), std::ios::binary).put('\0');
 
+    // @scenario tracing/trace-daemon#Old snapshots are pruned
     NX_CHECK(tdetail::prune_dumps(dir, 3U) == 2U);
     NX_CHECK(!std::filesystem::exists(dir + "/" + names[0]));
     NX_CHECK(!std::filesystem::exists(dir + "/" + names[1]));
     NX_CHECK(std::filesystem::exists(dir + "/" + names[2]));
 
     // Parent traversal is rejected before any directory is created.
+    // @scenario tracing/trace-daemon#Parent traversal is rejected
     const std::string traversal =
         "/tmp/nexigen-traversal-" + std::to_string(static_cast<long>(::getpid())) + "/../x";
     NX_CHECK(!tdetail::create_directories(traversal).has_value());
+    const core::Status traversal_status = tdetail::create_directories(traversal);
+    NX_CHECK(!traversal_status.has_value());
+    NX_CHECK(traversal_status.error() == core::ErrorCode::InvalidArgument);
+    const std::string traversal_parent = traversal.substr(0U, traversal.find("/.."));
+    NX_CHECK(!std::filesystem::exists(traversal_parent));
 
     // Collision suffixes sort numerically: -10 is newer than -2 and survives.
+    // @scenario tracing/trace-daemon#Collision suffixes sort numerically
     const std::string collision_dir = make_dir("retention-collision");
     const std::string old_collision = collision_dir + "/incident_trace_20260101T000000Z-2.nxtr";
     const std::string new_collision = collision_dir + "/incident_trace_20260101T000000Z-10.nxtr";
@@ -690,6 +754,7 @@ void test_session_e2e() {
     NX_CHECK(!second_start.has_value() && second_start.error() == core::ErrorCode::Conflict);
 
     if (readiness.has_value()) {
+        // @scenario tracing/trace-daemon#Readiness is reported after initialization
         NX_CHECK(receive_running_phase(*readiness));
     }
 
@@ -727,6 +792,7 @@ void test_session_e2e() {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
+    // @scenario tracing/trace-daemon#Notification produces a snapshot
     NX_CHECK(publish_recovery(*recovery_publisher, *event_notifier, "ADAS_FG"));
     NX_CHECK(wait_for(session, [&]() { return session.dumps_written() == 1U; }));
     NX_CHECK(session.ring()->count() == 0U);
@@ -740,6 +806,7 @@ void test_session_e2e() {
     NX_CHECK(frames.size() == 3U);
 
     // The snapshot name is the published-base UTC of the trigger instant.
+    // @scenario tracing/trace-daemon#Attached base names the snapshot
     const auto dump_utc = nexigen::chrono::TimeBaseClock::utc_from_canonical(
         static_cast<std::int64_t>(header.trigger_ts_ns));
     NX_CHECK(dump_utc.has_value());
@@ -752,6 +819,7 @@ void test_session_e2e() {
 
     // Coalescing: two notifications before one wake-up produce one snapshot,
     // naming the last group; a header-only snapshot is valid (ring is empty).
+    // @scenario tracing/trace-daemon#Notifications in one wake-up coalesce
     NX_CHECK(publish_recovery(*recovery_publisher, *event_notifier, "G1"));
     NX_CHECK(publish_recovery(*recovery_publisher, *event_notifier, "G2"));
     NX_CHECK(wait_for(session, [&]() { return session.dumps_written() == 2U; }));
@@ -763,6 +831,7 @@ void test_session_e2e() {
     NX_CHECK(coalesced.frame_count == 0U);
 
     const std::uint32_t files_before_stop = count_dumps(context.dir);
+    // @scenario tracing/trace-daemon#Graceful stop does not write a snapshot
     session.stop();
     NX_CHECK(!session.started());
     NX_CHECK(count_dumps(context.dir) == files_before_stop);
@@ -793,10 +862,22 @@ void test_trigger_disabled() {
         return;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    // @scenario tracing/trace-daemon#Disabled triggers write nothing
     NX_CHECK(publish_recovery(*publisher, *notifier, "IGNORED"));
     for (int i = 0; i < 10; ++i) {
         NX_CHECK(session.wait_and_process().has_value());
     }
+    NX_CHECK(session.dumps_written() == 0U);
+    NX_CHECK(count_dumps(context.dir) == 0U);
+    tracing::TraceSinkDraft sink_config{};
+    sink_config.service_name = config.service_name;
+    sink_config.app_id = nexigen::core::AppId::from_literal("TEST");
+    sink_config.subscriber_max_buffer_depth = config.subscriber_max_buffer_depth;
+    tracing::ComTraceSink sink{sink_config, &*test_node};
+    NX_CHECK(sink.start().has_value());
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    NX_CHECK(sink.on_event(make_record(0)).has_value());
+    NX_CHECK(wait_for(session, [&]() { return session.ring()->count() == 1U; }));
     NX_CHECK(session.dumps_written() == 0U);
     NX_CHECK(count_dumps(context.dir) == 0U);
     session.stop();
@@ -822,6 +903,48 @@ void test_mlock_best_effort() {
     tdetail::TraceDaemonSession session{context.config};
     NX_CHECK(session.start().has_value());
     NX_CHECK(session.mlock_failed());
+    session.stop();
+    static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &original));
+}
+
+void test_mlock_failure_reports_stderr() {
+    rlimit original{};
+    NX_CHECK(::getrlimit(RLIMIT_MEMLOCK, &original) == 0);
+    rlimit limit{};
+    limit.rlim_cur = 0U;
+    limit.rlim_max = 0U;
+    const bool lowered = ::setrlimit(RLIMIT_MEMLOCK, &limit) == 0;
+    const bool denied = ::mlockall(MCL_CURRENT) != 0;
+    if (!lowered || !denied) {
+        static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &original));
+        return;
+    }
+    int pipe_fds[2] = {-1, -1};
+    NX_CHECK(::pipe(pipe_fds) == 0);
+    const int saved_stderr = ::dup(STDERR_FILENO);
+    NX_CHECK(saved_stderr >= 0);
+    NX_CHECK(::dup2(pipe_fds[1], STDERR_FILENO) >= 0);
+    // @scenario tracing/trace-daemon#Memory locking failure is non-fatal
+    E2eContext context = make_e2e_context("mlock-stderr", true);
+    tdetail::TraceDaemonSession session{context.config};
+    const core::Status started = session.start();
+    std::fflush(stderr);
+    NX_CHECK(::dup2(saved_stderr, STDERR_FILENO) >= 0);
+    static_cast<void>(::close(saved_stderr));
+    static_cast<void>(::close(pipe_fds[1]));
+    std::string output;
+    char buffer[512];
+    for (;;) {
+        const ssize_t got = ::read(pipe_fds[0], buffer, sizeof buffer);
+        if (got <= 0) {
+            break;
+        }
+        output.append(buffer, static_cast<std::size_t>(got));
+    }
+    static_cast<void>(::close(pipe_fds[0]));
+    NX_CHECK(started.has_value());
+    NX_CHECK(session.mlock_failed());
+    NX_CHECK(output.find("mlockall failed") != std::string::npos);
     session.stop();
     static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &original));
 }
@@ -856,10 +979,155 @@ void test_session_mlock_rollback() {
     const core::Status started = session.start();
     NX_CHECK(!started.has_value());
     NX_CHECK(!session.started());
+    // @scenario tracing/trace-daemon#Startup failure releases a successful memory lock
     NX_CHECK(!session.mlock_failed()); // mlockall succeeded and rollback ran
     NX_CHECK(process_locked_kb() <= before);
     session.stop();
     nexigen::tests::install_test_time_base("trace-daemon");
+}
+
+void test_published_frames_reach_ring_within_interval() {
+    // @scenario tracing/trace-daemon#Published frames reach the ring within one interval
+    E2eContext context = make_e2e_context("drain-interval", false);
+    context.config.drain_interval_ms = 20U;
+    auto test_node = com::Node::create();
+    NX_CHECK(test_node.has_value());
+    if (!test_node.has_value()) {
+        return;
+    }
+    tdetail::TraceDaemonSession session{context.config};
+    NX_CHECK(session.start().has_value());
+    if (!session.started()) {
+        return;
+    }
+    tracing::TraceSinkDraft sink_config{};
+    sink_config.service_name = context.config.service_name;
+    sink_config.app_id = nexigen::core::AppId::from_literal("TEST");
+    sink_config.subscriber_max_buffer_depth = context.config.subscriber_max_buffer_depth;
+    tracing::ComTraceSink sink{sink_config, &*test_node};
+    NX_CHECK(sink.start().has_value());
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    NX_CHECK(sink.on_event(make_record(0)).has_value());
+    NX_CHECK(sink.on_event(make_record(1)).has_value());
+    NX_CHECK(session.wait_and_process().has_value());
+    if (session.ring()->count() < 2U) {
+        NX_CHECK(session.wait_and_process().has_value());
+    }
+    NX_CHECK(session.ring()->count() == 2U);
+    if (session.ring()->count() == 2U) {
+        NX_CHECK(session.ring()->at(0U).name_view() == "record_0");
+        NX_CHECK(session.ring()->at(1U).name_view() == "record_1");
+        NX_CHECK(session.ring()->at(0U).sequence < session.ring()->at(1U).sequence);
+    }
+    NX_CHECK(session.dumps_written() == 0U);
+    session.stop();
+}
+
+void test_idle_daemon_blocks() {
+    // @scenario tracing/trace-daemon#Idle daemon blocks instead of polling
+    E2eContext context = make_e2e_context("idle", false);
+    context.config.drain_interval_ms = 200U;
+    tdetail::TraceDaemonSession session{context.config};
+    NX_CHECK(session.start().has_value());
+    if (!session.started()) {
+        return;
+    }
+    const std::uint32_t dumps_before = count_dumps(context.dir);
+    struct timespec cpu_start{};
+    struct timespec cpu_end{};
+    NX_CHECK(::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu_start) == 0);
+    const auto wall_start = std::chrono::steady_clock::now();
+    NX_CHECK(session.wait_and_process().has_value());
+    const auto wall_end = std::chrono::steady_clock::now();
+    NX_CHECK(::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu_end) == 0);
+    const std::int64_t wall_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(wall_end - wall_start).count();
+    const std::int64_t cpu_ns = (cpu_end.tv_sec - cpu_start.tv_sec) * 1'000'000'000LL +
+                                (cpu_end.tv_nsec - cpu_start.tv_nsec);
+    NX_CHECK(wall_ns >= 150'000'000LL);
+    NX_CHECK(cpu_ns < wall_ns / 2);
+    NX_CHECK(count_dumps(context.dir) == dumps_before);
+    NX_CHECK(session.dumps_written() == 0U);
+    session.stop();
+}
+
+void test_failed_write_contained() {
+    // @scenario tracing/trace-daemon#A failed write is contained
+    E2eContext context = make_e2e_context("failed-write", true);
+    auto test_node = com::Node::create();
+    NX_CHECK(test_node.has_value());
+    if (!test_node.has_value()) {
+        return;
+    }
+    tdetail::TraceDaemonSession session{context.config};
+    NX_CHECK(session.start().has_value());
+    if (!session.started()) {
+        return;
+    }
+    tracing::TraceSinkDraft sink_config{};
+    sink_config.service_name = context.config.service_name;
+    sink_config.app_id = nexigen::core::AppId::from_literal("TEST");
+    sink_config.subscriber_max_buffer_depth = context.config.subscriber_max_buffer_depth;
+    tracing::ComTraceSink sink{sink_config, &*test_node};
+    NX_CHECK(sink.start().has_value());
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    NX_CHECK(sink.on_event(make_record(0)).has_value());
+    NX_CHECK(sink.on_event(make_record(1)).has_value());
+    NX_CHECK(wait_for(session, [&]() { return session.ring()->count() == 2U; }));
+    NX_CHECK(session.ring()->count() == 2U);
+
+    const std::string backup = context.dir + ".bak";
+    std::error_code error;
+    std::filesystem::remove_all(backup, error);
+    NX_CHECK(::rename(context.dir.c_str(), backup.c_str()) == 0);
+    {
+        std::ofstream blocker(context.dir.c_str(), std::ios::binary);
+        blocker.put('x');
+        NX_CHECK(blocker.good());
+    }
+    const auto recovery_name =
+        com::ServiceName::create(context.config.recovery_service_name.c_str());
+    const auto event_name = com::ServiceName::create(context.config.recovery_event_name.c_str());
+    NX_CHECK(recovery_name.has_value() && event_name.has_value());
+    if (!recovery_name.has_value() || !event_name.has_value()) {
+        session.stop();
+        return;
+    }
+    auto publisher = com::Publisher<nexigen::contracts::RecoveryNotification>::create(
+        *test_node, *recovery_name);
+    auto notifier = com::EventNotifier::create(*test_node, *event_name);
+    NX_CHECK(publisher.has_value() && notifier.has_value());
+    if (!publisher.has_value() || !notifier.has_value()) {
+        session.stop();
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    NX_CHECK(publish_recovery(*publisher, *notifier, "WRITE_FAIL"));
+    NX_CHECK(wait_for(session, [&]() { return session.dump_failures() >= 1U; }));
+    NX_CHECK(session.dumps_written() == 0U);
+    NX_CHECK(session.dump_failures() == 1U);
+    NX_CHECK(count_dumps(backup) == 0U);
+    NX_CHECK(session.ring()->count() == 2U);
+    NX_CHECK(sink.on_event(make_record(2)).has_value());
+    NX_CHECK(wait_for(session, [&]() { return session.ring()->count() == 3U; }));
+    NX_CHECK(session.dump_failures() == 1U);
+    NX_CHECK(std::filesystem::remove(context.dir, error));
+    NX_CHECK(::rename(backup.c_str(), context.dir.c_str()) == 0);
+    NX_CHECK(count_dumps(context.dir) == 0U);
+    session.stop();
+}
+
+void test_trace_dump_complexity() {
+    const std::filesystem::path root = trace_daemon_test_root();
+    NX_CHECK(std::filesystem::exists(root / "include/nexigen/tracing/detail/trace_dump.hpp"));
+    const bool lizard_available = std::system("command -v lizard >/dev/null 2>&1") == 0;
+    if (lizard_available) {
+        const std::string check =
+            "python3 '" + (root / "cmake/check_complexity.py").string() + "' --threshold 12 '" +
+            (root / "include/nexigen/tracing/detail/trace_dump.hpp").string() + "' >/dev/null 2>&1";
+        // @scenario tracing/trace-daemon#Post-refactor lizard report
+        NX_CHECK(std::system(check.c_str()) == 0);
+    }
 }
 
 } // namespace
@@ -876,9 +1144,12 @@ void test_session_uses_configured_time_base_name() {
     E2eContext context = make_e2e_context("configured-base", true);
     context.config.time_base_segment_name = name;
     tdetail::TraceDaemonSession session{context.config};
+    g_realtime_reads.store(0, std::memory_order_relaxed);
     const core::Status started = session.start();
     NX_CHECK(started.has_value());
     NX_CHECK(session.started());
+    // @scenario tracing/trace-daemon#No wall-clock sample is taken at startup
+    NX_CHECK(g_realtime_reads.load() == 0);
     session.stop();
     nexigen::chrono::TimeBaseClock::detach();
     nexigen::tests::install_test_time_base("trace-daemon");
@@ -951,11 +1222,14 @@ void test_session_requires_time_base() {
                                             "-requires-base";
     tdetail::TraceDaemonSession session{context.config};
     g_realtime_reads.store(0, std::memory_order_relaxed);
+    // @scenario tracing/trace-daemon#Startup requires a published base
     const core::Status started = session.start();
     NX_CHECK(!started.has_value());
+    NX_CHECK(started.error() == core::ErrorCode::NotFound);
     NX_CHECK(!session.started());
     NX_CHECK(session.ring() == nullptr);    // startup rollback released the ring
     NX_CHECK(g_realtime_reads.load() == 0); // no startup wall-clock sample
+    NX_CHECK(count_dumps(context.dir) == 0U);
     session.stop();
     nexigen::tests::install_test_time_base("trace-daemon");
 }
@@ -991,12 +1265,15 @@ void test_trigger_requires_base() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     nexigen::chrono::TimeBaseClock::detach();
+    // @scenario tracing/trace-daemon#Trigger path never reads the wall clock
     g_realtime_reads.store(0, std::memory_order_relaxed);
     NX_CHECK(publish_recovery(*publisher, *notifier, "NOBASE_FG"));
+    // @scenario tracing/trace-daemon#Unresolved trigger fails the snapshot
     NX_CHECK(wait_for(session, [&]() { return session.dump_failures() >= 1U; }));
     NX_CHECK(session.dumps_written() == 0U);
     NX_CHECK(count_dumps(context.dir) == 0U);
     NX_CHECK(g_realtime_reads.load() == 0);
+    NX_CHECK(session.wait_and_process().has_value());
 
     nexigen::tests::install_test_time_base("trace-daemon");
     session.stop();
@@ -1024,6 +1301,11 @@ int main() {
     run_suite("start_failures", test_session_start_failures);
     run_suite("requires_time_base", test_session_requires_time_base);
     run_suite("trigger_requires_base", test_trigger_requires_base);
+    run_suite("drain_interval", test_published_frames_reach_ring_within_interval);
+    run_suite("idle_blocks", test_idle_daemon_blocks);
+    run_suite("failed_write_contained", test_failed_write_contained);
+    run_suite("mlock_failure_stderr", test_mlock_failure_reports_stderr);
+    run_suite("trace_dump_complexity", test_trace_dump_complexity);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

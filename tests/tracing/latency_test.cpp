@@ -220,6 +220,7 @@ void test_latency_report(tracing::TracerProvider<1024, 1>* bench, std::size_t ar
     // short-circuit: it can sit under pair resolution and read as ~0/-1 ns.
     // @scenario tracing/tracer-provider#Start-span latency benchmarks are unchanged
     // @scenario tracing/scoped-span#Full span lifecycle meets the latency gate
+    // @scenario tracing/record-format#Tracer hot paths remain unchanged
     NX_CHECK(best_lifecycle_ns <= 20.0);
     // @scenario tracing/scoped-span#Short-circuit latency is bounded
     NX_CHECK(best_short_ns <= 2.0);

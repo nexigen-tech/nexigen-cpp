@@ -589,6 +589,7 @@ void test_reader_video_and_manifest_errors() {
         vid_stream.seekp(0, std::ios::beg);
         vid_stream.put(static_cast<char>(0x7F));
     }
+    // @scenario recorder/video-storage#CRC on is verified
     NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
     if (!reader->verify(records, gaps, &failure).has_value()) {
         NX_CHECK(reader->verify(records, gaps, &failure).error() ==
