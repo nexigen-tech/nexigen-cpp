@@ -105,7 +105,7 @@ emit({{
     "asan": os.environ.get("ASAN_OPTIONS"),
     "ubsan": os.environ.get("UBSAN_OPTIONS"),
 }})
-time.sleep(0.01)
+time.sleep(float(os.environ.get("STUB_SLEEP", "0.01")))
 
 rc = 0
 if cell + ":" + step in listed("STUB_FAIL"):
@@ -304,6 +304,59 @@ class MatrixRunnerTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("positive integer", result.stderr)
                 self.assertEqual(fixture.events(), [])
+
+    def test_invalid_progress_interval_values_rejected(self) -> None:
+        for value in ("0", "-1", "abc", "nan", "inf"):
+            with self.subTest(value=value):
+                fixture = MatrixFixture(self)
+                result = fixture.run(
+                    "--dry-run", "--progress-interval", value)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("progress interval must be a positive number",
+                              result.stderr)
+                self.assertEqual(fixture.events(), [])
+
+    def test_progress_reports_cells_steps_heartbeats_and_not_run(self) -> None:
+        fixture = MatrixFixture(self)
+        result = fixture.run(
+            "--build-root", str(fixture.build_root),
+            "--summary", str(fixture.summary),
+            "--progress-interval", "0.01",
+            STUB_FAIL="debug-com:configure",
+            STUB_SLEEP="0.05",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        lines = result.stdout.splitlines()
+        self.assertIn(
+            "== test matrix: 8 cell(s), -j 64, sequential ==", lines)
+        self.assertIn(
+            "== [1/8] debug-nocom (COM=OFF, Debug) ==", lines)
+        self.assertIn(
+            "== [2/8] debug-com (COM=ON, Debug) ==", lines)
+        self.assertIn(
+            "== [8/8] asan-com (COM=ON, Debug) ==", lines)
+        for step in ("configure", "build", "ctest"):
+            self.assertTrue(any(
+                f"[1/8 debug-nocom] {step} started" in line
+                for line in lines), result.stdout)
+            self.assertTrue(any(
+                f"[1/8 debug-nocom] {step} still running (" in line
+                for line in lines), result.stdout)
+        self.assertTrue(any(
+            "[1/8 debug-nocom] configure PASS (" in line for line in lines),
+            result.stdout)
+        self.assertTrue(any(
+            "[2/8 debug-com] configure FAIL rc=1 (" in line
+            for line in lines), result.stdout)
+        self.assertIn("  NOT RUN asan-com", lines)
+        self.assertLess(
+            lines.index("== [1/8] debug-nocom (COM=OFF, Debug) =="),
+            lines.index("  PASS debug-nocom"),
+        )
+        self.assertLess(
+            lines.index("== [8/8] asan-com (COM=ON, Debug) =="),
+            lines.index("== summary =="),
+        )
 
     def test_success_runs_all_cells_sequentially_with_default_jobs(self) -> None:
         fixture = MatrixFixture(self)

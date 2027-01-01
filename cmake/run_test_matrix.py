@@ -10,12 +10,13 @@ Usage
 -----
   run_test_matrix.py [--root DIR] [--manifest PATH] [--build-root DIR]
                      [-j N] [--summary PATH] [--dry-run] [--keep-going]
-                     [--list] [--self-test]
+                     [--list] [--self-test] [--progress-interval SECONDS]
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import shlex
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +37,7 @@ ASAN_ENV = {
     "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1",
     "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1:print_summary=1",
 }
+DEFAULT_PROGRESS_INTERVAL = 10.0
 
 # (config, com, build_type, required cmake args, required ctest env)
 REQUIRED_CELLS: list[tuple[str, str, str, tuple[str, ...], dict[str, str]]] = [
@@ -274,22 +277,90 @@ def parse_ctest_output(text: str) -> CtestParse:
     )
 
 
-def _run_step(command: list[str], log_path: Path, root: Path,
-              env: dict[str, str] | None = None) -> tuple[int, float]:
+class MatrixProgress:
+    """Flushed live console progress for a sequential matrix run."""
+
+    def __init__(self, root: Path, interval: float) -> None:
+        self._root = root
+        self.interval = interval
+
+    @staticmethod
+    def _emit(text: str) -> None:
+        print(text, flush=True)
+
+    def matrix_started(self, count: int, jobs: int) -> None:
+        self._emit(
+            f"== test matrix: {count} cell(s), -j {jobs}, sequential ==")
+
+    def cell_started(self, index: int, count: int, cell: Cell) -> None:
+        self._emit(
+            f"== [{index}/{count}] {cell.config} "
+            f"(COM={cell.com}, {cell.build_type}) ==")
+
+    def _log_label(self, log_path: Path) -> str:
+        try:
+            return str(log_path.relative_to(self._root))
+        except ValueError:
+            return str(log_path)
+
+    def step_started(self, index: int, count: int, cell: Cell, step: str,
+                     log_path: Path) -> None:
+        self._emit(
+            f"  [{index}/{count} {cell.config}] {step} started "
+            f"(log: {self._log_label(log_path)})")
+
+    def step_tick(self, index: int, count: int, cell: Cell, step: str,
+                  elapsed: float) -> None:
+        self._emit(
+            f"  [{index}/{count} {cell.config}] {step} still running "
+            f"({elapsed:.0f}s)")
+
+    def step_finished(self, index: int, count: int, cell: Cell, step: str,
+                      status: str, rc: int, elapsed: float) -> None:
+        detail = (
+            f"{step} PASS ({elapsed:.1f}s)" if status == "PASS"
+            else f"{step} FAIL rc={rc} ({elapsed:.1f}s)")
+        self._emit(f"  [{index}/{count} {cell.config}] {detail}")
+
+
+def _run_step(
+    command: list[str],
+    log_path: Path,
+    root: Path,
+    env: dict[str, str] | None = None,
+    heartbeat: Callable[[float], None] | None = None,
+    progress_interval: float = DEFAULT_PROGRESS_INTERVAL,
+) -> tuple[int, float]:
     start = time.monotonic()
     process_env = os.environ.copy()
     if env:
         process_env.update(env)
     with log_path.open("wb") as log:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=str(root),
             env=process_env,
             stdout=log,
             stderr=subprocess.STDOUT,
-            check=False,
         )
-    return completed.returncode, time.monotonic() - start
+        try:
+            while True:
+                try:
+                    returncode = process.wait(timeout=progress_interval)
+                    break
+                except subprocess.TimeoutExpired:
+                    if heartbeat is not None:
+                        heartbeat(time.monotonic() - start)
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            raise
+    return returncode, time.monotonic() - start
 
 
 def _cell_summary_prefix(cell: Cell, statuses: list[str]) -> list[str]:
@@ -301,7 +372,9 @@ def _summary_line(fields: list[str]) -> str:
 
 
 def run_cell(cell: Cell, root: Path, build_root: Path, jobs: int,
-             iceoryx_source: str | None) -> dict[str, object]:
+             iceoryx_source: str | None,
+             progress: MatrixProgress | None = None,
+             index: int = 1, count: int = 1) -> dict[str, object]:
     build_dir = build_root / cell.config
     build_dir.mkdir(parents=True, exist_ok=True)
     configure_log = build_dir / "matrix-configure.log"
@@ -332,8 +405,33 @@ def run_cell(cell: Cell, root: Path, build_root: Path, jobs: int,
         "step_wall_s": {},
     }
 
+    def execute_step(step: str, command: list[str], log_path: Path,
+                     env: dict[str, str] | None = None) -> tuple[int, float]:
+        if progress is not None:
+            progress.step_started(index, count, cell, step, log_path)
+        heartbeat = (
+            (lambda elapsed: progress.step_tick(
+                index, count, cell, step, elapsed))
+            if progress is not None else None
+        )
+        rc, seconds = _run_step(
+            command,
+            log_path,
+            root,
+            env=env,
+            heartbeat=heartbeat,
+            progress_interval=(
+                progress.interval if progress is not None
+                else DEFAULT_PROGRESS_INTERVAL),
+        )
+        if progress is not None:
+            progress.step_finished(
+                index, count, cell, step,
+                "PASS" if rc == 0 else "FAIL", rc, seconds)
+        return rc, seconds
+
     configure = configure_command(cell, root, build_dir, iceoryx_source)
-    rc, seconds = _run_step(configure, configure_log, root)
+    rc, seconds = execute_step("configure", configure, configure_log)
     result["step_wall_s"]["configure"] = seconds
     if rc == 0:
         result["configure"] = "PASS"
@@ -344,7 +442,7 @@ def run_cell(cell: Cell, root: Path, build_root: Path, jobs: int,
         return result
 
     build = build_command(build_dir, jobs)
-    rc, seconds = _run_step(build, build_log, root)
+    rc, seconds = execute_step("build", build, build_log)
     result["step_wall_s"]["build"] = seconds
     if rc == 0:
         result["build"] = "PASS"
@@ -355,7 +453,8 @@ def run_cell(cell: Cell, root: Path, build_root: Path, jobs: int,
         return result
 
     ctest = ctest_command(build_dir, jobs)
-    rc, seconds = _run_step(ctest, ctest_log, root, env=cell.ctest_env)
+    rc, seconds = execute_step(
+        "ctest", ctest, ctest_log, env=cell.ctest_env)
     result["step_wall_s"]["ctest"] = seconds
     if rc == 0:
         result["ctest"] = "PASS"
@@ -418,13 +517,11 @@ def summary_fields(cell: Cell, statuses: tuple[str, str, str],
     ]
 
 
-def _print_cell_result(cell: Cell, index: int, count: int,
-                       fields: list[str], result: dict[str, object] | None,
+def _print_cell_result(cell: Cell, fields: list[str],
+                       result: dict[str, object] | None,
                        root: Path) -> None:
-    print(f"== [{index}/{count}] {cell.config} "
-          f"(COM={cell.com}, {cell.build_type}) ==")
     if result is None:
-        print(f"  NOT RUN {cell.config}")
+        print(f"  NOT RUN {cell.config}", flush=True)
         return
     print(f"  configure={fields[3]} build={fields[4]} ctest={fields[5]} "
           f"total={fields[6]} passed={fields[7]} failed={fields[8]} "
@@ -450,17 +547,23 @@ def _print_cell_result(cell: Cell, index: int, count: int,
 
 def execute_matrix(cells: list[Cell], root: Path, build_root: Path,
                    summary_path: Path, jobs: int, keep_going: bool,
-                   iceoryx_source: str | None) -> int:
+                   iceoryx_source: str | None,
+                   progress_interval: float = DEFAULT_PROGRESS_INTERVAL) -> int:
+    progress = MatrixProgress(root, progress_interval)
+    progress.matrix_started(len(cells), jobs)
     summary_rows: list[list[str]] = []
     any_failure = False
     stop = False
     for index, cell in enumerate(cells, start=1):
+        progress.cell_started(index, len(cells), cell)
         if stop:
             fields = summary_fields(cell, ("NOT RUN", "NOT RUN", "NOT RUN"), None)
             summary_rows.append(fields)
-            _print_cell_result(cell, index, len(cells), fields, None, root)
+            _print_cell_result(cell, fields, None, root)
             continue
-        result = run_cell(cell, root, build_root, jobs, iceoryx_source)
+        result = run_cell(
+            cell, root, build_root, jobs, iceoryx_source,
+            progress=progress, index=index, count=len(cells))
         fields = summary_fields(
             cell,
             (str(result["configure"]), str(result["build"]),
@@ -468,7 +571,7 @@ def execute_matrix(cells: list[Cell], root: Path, build_root: Path,
             result,
         )
         summary_rows.append(fields)
-        _print_cell_result(cell, index, len(cells), fields, result, root)
+        _print_cell_result(cell, fields, result, root)
         if fields[11] != "PASS":
             any_failure = True
             if not keep_going:
@@ -622,6 +725,19 @@ def _positive_jobs(text: str) -> int:
     return value
 
 
+def _positive_seconds(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "progress interval must be a positive number, "
+            f"got {text!r}") from error
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(
+            f"progress interval must be a positive number, got {text!r}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     default_root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
@@ -636,6 +752,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="parallel jobs per cell (default: 64)")
     parser.add_argument("--summary", type=Path, default=None,
                         help="summary TSV (default: <build-root>/test-matrix-summary.tsv)")
+    parser.add_argument("--progress-interval", type=_positive_seconds,
+                        default=DEFAULT_PROGRESS_INTERVAL, metavar="SECONDS",
+                        help="seconds between live progress updates "
+                             "(default: %(default)s)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print commands without running or creating files")
     parser.add_argument("--keep-going", action="store_true",
@@ -670,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
         return print_dry_run(cells, root, build_root, args.jobs, iceoryx_source)
     return execute_matrix(
         cells, root, build_root, summary, args.jobs, args.keep_going,
-        iceoryx_source)
+        iceoryx_source, args.progress_interval)
 
 
 if __name__ == "__main__":

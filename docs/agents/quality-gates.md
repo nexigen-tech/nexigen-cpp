@@ -1586,14 +1586,18 @@ with `-j 64`, and runs the full registered CTest suite with
 `-j 64 --output-on-failure`, strictly one cell at a time and never in the
 background. Logs are `<build-tree>/matrix-{configure,build,ctest}.log`; the
 per-cell verdict TSV is written to `build-matrix/test-matrix-summary.tsv` and
-printed at the end. Default fail-fast stops at the first failing cell and leaves
-later cells `NOT RUN`; `--keep-going` runs every cell and still exits non-zero if
-any fails. A cell passes only on exit 0 with a parsed CTest summary showing
-`0 tests failed out of N` and `N > 0`; a missing summary, zero-test run, failed
-step or missing manifest cell is red and names the cell. `--list` prints the
-rows, `--dry-run` prints all commands without executing or creating files, and
-`--self-test` covers manifest validation. `NEXIGEN_ICEORYX2_SOURCE_DIR` is
-forwarded to COM cells as `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2`.
+printed at the end. Live progress is flushed to stdout while the matrix runs:
+a matrix header, each `[i/8]` cell header, `configure`/`build`/`ctest` started
+and `PASS`/`FAIL` lines with elapsed seconds, and `still running (Ns)`
+heartbeats every `--progress-interval` seconds (default `10`). Default
+fail-fast stops at the first failing cell and leaves later cells `NOT RUN`;
+`--keep-going` runs every cell and still exits non-zero if any fails. A cell
+passes only on exit 0 with a parsed CTest summary showing `0 tests failed out
+of N` and `N > 0`; a missing summary, zero-test run, failed step or missing
+manifest cell is red and names the cell. `--list` prints the rows, `--dry-run`
+prints all commands without executing or creating files, and `--self-test`
+covers manifest validation. `NEXIGEN_ICEORYX2_SOURCE_DIR` is forwarded to COM
+cells as `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2`.
 
 This is the local authoritative 2x4 Debug/Release/TSan/ASan x
 COM/COM-free matrix; `scripts/validate.sh --tier ci` stays the faster outer loop

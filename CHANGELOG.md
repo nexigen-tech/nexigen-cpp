@@ -1,3 +1,16 @@
+## Unreleased — test-matrix-live-progress
+
+- **Live matrix progress:** `cmake/run_test_matrix.py` now flushes live console
+  progress during sequential matrix runs: a matrix header, each `[i/8]` cell
+  header, configure/build/ctest started and PASS/FAIL lines with elapsed
+  seconds, and periodic `still running (Ns)` heartbeats controlled by
+  `--progress-interval SECONDS` (default 10, positive finite number). Heartbeats
+  use a polling `subprocess.Popen` wait and clean up the child on interrupt;
+  fail-fast `NOT RUN` cells keep their headers/results and the summary TSV is
+  unchanged. `tests/quality/test_matrix_runner_test.py` covers progress output,
+  heartbeat lines, fail-fast `NOT RUN` reporting and invalid intervals;
+  `docs/agents/quality-gates.md` matrix prose documents the live output.
+
 ## Unreleased — close-standard-scenario-traceability
 
 - **Standard traceability closure (ADR 0142):** bound all 658 previously
