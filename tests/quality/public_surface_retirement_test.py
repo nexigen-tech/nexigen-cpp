@@ -290,8 +290,8 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "adrs": "144", "capabilities": "251", "requirements": "1928",
-            "scenarios": "5931", "archived_changes": "440",
+            "adrs": "145", "capabilities": "252", "requirements": "1934",
+            "scenarios": "5953", "archived_changes": "441",
         }
         self.assertEqual(values, expected)
         if archived():
@@ -393,7 +393,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([line for line in read(
                 "quality/traceability-risk.tsv").splitlines()
-                if line and not line.startswith("#")]), 251)
+                if line and not line.startswith("#")]), 252)
         else:
             spec_path = (ROOT / "openspec/changes/retire-low-risk-public-surface/specs"
                          / CAPABILITY / "spec.md")

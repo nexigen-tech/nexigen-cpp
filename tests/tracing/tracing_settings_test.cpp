@@ -670,6 +670,202 @@ void test_tracing_settings_builder_edges() {
     }
 }
 
+void test_tracing_settings_spec_closure() {
+    struct EnvVar {
+        const char* name;
+        bool had_value{false};
+        std::string old_value;
+        explicit EnvVar(const char* variable) : name(variable) {
+            if (const char* value = std::getenv(name); value != nullptr) {
+                had_value = true;
+                old_value = value;
+            }
+            ::unsetenv(name);
+        }
+        ~EnvVar() {
+            if (had_value) {
+                ::setenv(name, old_value.c_str(), 1);
+            } else {
+                ::unsetenv(name);
+            }
+        }
+        void set(const char* value) { ::setenv(name, value, 1); }
+        void clear() { ::unsetenv(name); }
+    };
+    EnvVar tracers("NEXIGEN_TRACING_MAX_TRACERS");
+    EnvVar spans("NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW");
+    EnvVar window("NEXIGEN_TRACING_WINDOW_NS");
+    EnvVar legacy_mask("NEXIGEN_TRACING_CORE_MASK");
+
+    char path[256];
+    std::snprintf(path, sizeof path, "/tmp/opencode/tracing-settings-closure-%d.json", ::getpid());
+    auto write = [](const char* target, std::string_view text) {
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
+        file << text;
+        NX_CHECK(file.good());
+    };
+
+    write(path, R"({"max_tracers":8,"max_spans_per_window":100,"window_ns":1000})");
+    {
+        tracing::Settings settings{};
+        const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
+        // @scenario tracing/tracing-settings#Caller supplies the path
+        NX_CHECK(status.has_value());
+        NX_CHECK(settings.loaded());
+        // @scenario tracing/tracing-settings#Tracing fields load from the settings file
+        NX_CHECK(settings.options().max_tracers() == 8U);
+        NX_CHECK(settings.options().max_spans_per_window() == 100ULL);
+        NX_CHECK(settings.options().window_ns() == 1000ULL);
+    }
+
+    write(path, "{}");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario tracing/tracing-settings#Rate budget defaults to unlimited
+        NX_CHECK(settings.options().max_spans_per_window() == 0ULL);
+        NX_CHECK(settings.options().window_ns() == 0ULL);
+    }
+
+    write(path, "{");
+    {
+        tracing::Settings settings{};
+        const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
+        // @scenario tracing/tracing-settings#Malformed tracing JSON keeps defaults
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics().back().source == core::SettingsSource::Local);
+        NX_CHECK(settings.options().max_tracers() == 16U);
+        NX_CHECK(settings.options().max_spans_per_window() == 0ULL);
+        NX_CHECK(settings.options().window_ns() == 0ULL);
+    }
+
+    write(path, R"({"max_tracers":65})");
+    {
+        tracing::Settings settings{};
+        const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
+        // @scenario tracing/tracing-settings#Out-of-range value is rejected
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics()[0].field == "max_tracers");
+        NX_CHECK(settings.diagnostics()[0].message.find("1..64") != std::string::npos);
+        NX_CHECK(settings.options().max_tracers() == 16U);
+    }
+
+    write(path, R"({"max_tracers":0})");
+    {
+        tracing::Settings settings{};
+        const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
+        // @scenario tracing/tracing-settings#Zero max_tracers is rejected
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics()[0].field == "max_tracers");
+        NX_CHECK(settings.diagnostics()[0].message.find("1..64") != std::string::npos);
+        NX_CHECK(settings.options().max_tracers() == 16U);
+    }
+
+    write(path, R"({"max_tracers":8})");
+    tracers.set("many");
+    {
+        tracing::Settings settings{};
+        const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
+        // @scenario tracing/tracing-settings#Invalid override is a diagnostic
+        NX_CHECK(!status.has_value());
+        bool saw_environment_diagnostic = false;
+        for (const core::SettingsDiagnostic& diagnostic : settings.diagnostics()) {
+            if (diagnostic.source == core::SettingsSource::Environment &&
+                diagnostic.field == "max_tracers") {
+                saw_environment_diagnostic = true;
+            }
+        }
+        NX_CHECK(saw_environment_diagnostic);
+        NX_CHECK(settings.options().max_tracers() == 8U);
+    }
+
+    write(path, R"({"max_tracers":1})");
+    tracers.set("4");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario tracing/tracing-settings#Environment overrides the file
+        NX_CHECK(settings.options().max_tracers() == 4U);
+    }
+    tracers.clear();
+
+    write(path, R"({"max_tracers":7})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario tracing/tracing-settings#Absent environment keeps the file value
+        NX_CHECK(settings.options().max_tracers() == 7U);
+    }
+
+    const std::string missing_path =
+        "/tmp/opencode/tracing-missing-source-" + std::to_string(::getpid()) + ".json";
+    static_cast<void>(::unlink(missing_path.c_str()));
+    tracers.set("9");
+    {
+        tracing::Settings settings{};
+        const auto status =
+            load_tracing_settings(core::SettingsPath{missing_path.c_str()}, settings);
+        // @scenario tracing/tracing-settings#Missing source is not a failure
+        NX_CHECK(status.has_value());
+        NX_CHECK(!settings.loaded());
+        NX_CHECK(settings.diagnostics().empty());
+        NX_CHECK(settings.options().max_tracers() == 9U);
+    }
+    tracers.clear();
+
+    {
+        tracing::Settings settings{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{}, settings).has_value());
+        // @scenario tracing/tracing-settings#Empty path yields defaults
+        NX_CHECK(!settings.loaded());
+        const auto validated = make_validated_tracer_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            NX_CHECK(validated->max_tracers() == 16U);
+            NX_CHECK(validated->max_spans_per_window() == 0ULL);
+            NX_CHECK(validated->window_ns() == 0ULL);
+            NX_CHECK(validated->background_cpus().empty());
+            NX_CHECK(validated->worker_poll_interval_us() ==
+                     nexigen::runtime::WorkerTuning::default_poll_interval_us);
+        }
+    }
+
+    write(path, R"({"max_tracers":2,"max_spans_per_window":50,"window_ns":1000})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        const auto validated = make_validated_tracer_provider_config(settings);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            using Provider = tracing::TracerProvider<64, 4>;
+            tracing::NullTraceSink sink{};
+            alignas(Provider) static std::byte storage[sizeof(Provider)];
+            auto* provider = new (static_cast<void*>(storage)) Provider(*validated, sink);
+            NX_CHECK(provider->initialize().has_value());
+            const auto tracer = provider->get_tracer("span-path");
+            NX_CHECK(tracer.has_value());
+            if (tracer.has_value()) {
+                const std::size_t arena_before = arena_used();
+                const std::size_t heap_before = heap_in_use();
+                for (int i = 0; i < 128; ++i) {
+                    auto span = (*tracer)->start_span("path", tracing::SpanKind::Internal);
+                    static_cast<void>(span);
+                }
+                // @scenario tracing/tracing-settings#Span path is untouched
+                NX_CHECK(arena_used() == arena_before);
+                NX_CHECK(heap_in_use() == heap_before);
+            }
+            NX_CHECK(provider->flush().has_value());
+            std::destroy_at(provider);
+        }
+    }
+
+    static_cast<void>(std::remove(path));
+}
+
 void suite_tracing_required_thread_failure() {
     run_suite("tracing_required_thread_failure", test_tracing_required_thread_failure);
 }
@@ -680,4 +876,5 @@ void suite_tracing_worker_thread_settings() {
     run_suite("tracing_settings_wave4_edges", test_tracing_settings_wave4_edges);
     run_suite("validated_configs_non_com", test_validated_tracing_configs_non_com);
     run_suite("tracing_settings_builder_edges", test_tracing_settings_builder_edges);
+    run_suite("tracing_settings_closure", test_tracing_settings_spec_closure);
 }

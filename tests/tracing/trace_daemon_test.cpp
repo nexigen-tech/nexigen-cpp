@@ -709,6 +709,7 @@ void test_session_rejects_unknown_version() {
             break;
         }
     }
+    // @scenario tracing/com-trace-sink#Version two is required
     NX_CHECK(session.spans_received() == 0U);
     NX_CHECK(session.ring()->count() == 0U);
 

@@ -1,5 +1,7 @@
 #include "telemetry_core_test_support.hpp"
 
+#include <nexigen/logging/null_logger.hpp>
+
 void test_infrastructure_background_pool() {
     cpu_set_t allowed;
     CPU_ZERO(&allowed);
@@ -41,6 +43,7 @@ void test_infrastructure_background_pool() {
     CPU_ZERO(&expected);
     CPU_SET(static_cast<std::size_t>(first_cpu), &expected);
     // @scenario app/runtime#Every background thread inherits the pool
+    // @scenario app/settings#Explicit pool is applied to the watcher
     NX_CHECK(count_fresh_tasks_with_affinity(before, expected) >= 4U);
     // @scenario app/runtime#Background threads stay on the time-sharing scheduler
     NX_CHECK(count_fresh_tasks_with_scheduler(before, SCHED_OTHER) >= 4U);
@@ -64,6 +67,7 @@ void test_infrastructure_background_pool() {
     const std::vector<pid_t> before_empty = task_ids();
     NX_CHECK(empty_infra->initialize(settings).has_value());
     // @scenario app/runtime#Empty pool requests no placement
+    // @scenario app/settings#Empty pool preserves inheritance
     NX_CHECK(count_fresh_tasks_with_affinity(before_empty, allowed) >= 4U);
     NX_CHECK(empty_infra->shutdown().has_value());
 
@@ -456,4 +460,202 @@ void test_cli_settings_example_source() {
                  "app::load_app_settings(options, loaded)", "if (!loaded_status) {",
                  "print_loaded_diagnostics(loaded)",
                  "return fail_status(\"app::load_app_settings\", loaded_status);"}));
+}
+
+struct SettingsIdentityProbe {
+    using Logger = logging::NullLogger;
+    using MetricsSink = metrics::NullMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+    static inline core::AppId logger_id{};
+    static inline core::AppId metrics_id{};
+    static inline core::AppId trace_id{};
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const app::TelemetryIdentity& identity) noexcept {
+        logger_id = identity.app_id;
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const app::TelemetryIdentity& identity) noexcept {
+        metrics_id = identity.app_id;
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const app::TelemetryIdentity& identity) noexcept {
+        trace_id = identity.app_id;
+        out.emplace();
+        return {};
+    }
+};
+
+void test_app_settings_contract_closure() {
+    EnvGuard log_level_env{"NEXIGEN_LOG_LEVEL"};
+    EnvGuard interval_env{"NEXIGEN_METRICS_COLLECT_INTERVAL_NS"};
+    EnvGuard tracers_env{"NEXIGEN_TRACING_MAX_TRACERS"};
+    EnvGuard spans_env{"NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW"};
+    EnvGuard window_env{"NEXIGEN_TRACING_WINDOW_NS"};
+    log_level_env.clear();
+    interval_env.clear();
+    tracers_env.clear();
+    spans_env.clear();
+    window_env.clear();
+
+    const std::string dir = unique_path("app-settings-contract");
+    std::filesystem::create_directories(dir);
+    const std::string logging_path = dir + "/logging.json";
+    const std::string metrics_path = dir + "/metrics.json";
+    const std::string tracing_path = dir + "/tracing.json";
+    const std::string chrono_path = dir + "/chrono.json";
+    const std::string supervision_path = dir + "/supervision.json";
+    const std::string application_path = dir + "/application.json";
+    write_text(logging_path, R"({"initial_log_level":"debug"})");
+    write_text(metrics_path, R"({"collect_interval_ns":123})");
+    write_text(tracing_path, R"({"max_tracers":9})");
+    write_text(chrono_path, std::string(R"({"segment_name":")") +
+                                std::string(DefaultTimeBaseFixture::name()) +
+                                R"(","collect_interval_ns":42})");
+    write_text(supervision_path, R"({"function_group":"Simulation"})");
+    write_text(application_path, R"({"background_cpus":[1]})");
+    app::AppSettingsPaths paths{};
+    paths.logging.file = logging_path;
+    paths.metrics.file = metrics_path;
+    paths.tracing.file = tracing_path;
+    paths.chrono.file = chrono_path;
+    paths.supervision.file = supervision_path;
+    paths.application.file = application_path;
+    app::Settings loaded{};
+    const core::Status loaded_status = app::load_app_settings(paths, loaded);
+    // @scenario app/settings#One call loads all three subsystems
+    NX_CHECK(loaded_status.has_value());
+    NX_CHECK(loaded.logging().loaded());
+    NX_CHECK(loaded.logging().options().initial_log_level() == core::LogLevel::Debug);
+    NX_CHECK(loaded.metrics().loaded());
+    NX_CHECK(loaded.metrics().options().collect_interval() == std::chrono::nanoseconds{123});
+    NX_CHECK(loaded.tracing().loaded());
+    NX_CHECK(loaded.tracing().options().max_tracers() == 9U);
+    NX_CHECK(loaded.chrono().loaded());
+    NX_CHECK(loaded.chrono().segment_name() == DefaultTimeBaseFixture::name());
+    NX_CHECK(loaded.chrono().options().collect_interval() == std::chrono::nanoseconds{42});
+    NX_CHECK(loaded.supervision().loaded());
+    NX_CHECK(loaded.supervision().function_group() == "Simulation");
+    NX_CHECK(loaded.background_cpus().contains(1U));
+
+    // Worst status: an unreadable metrics file is SystemError while every
+    // readable subsystem still populates the aggregate.
+    app::AppSettingsPaths worst_paths = paths;
+    worst_paths.metrics.file = "/tmp/opencode";
+    app::Settings worst_loaded{};
+    const core::Status worst_status = app::load_app_settings(worst_paths, worst_loaded);
+    // @scenario app/settings#Worst status is reported
+    NX_CHECK(!worst_status.has_value());
+    NX_CHECK(worst_status.error() == core::ErrorCode::SystemError);
+    NX_CHECK(worst_loaded.logging().loaded());
+    NX_CHECK(worst_loaded.tracing().loaded());
+    NX_CHECK(worst_loaded.chrono().loaded());
+    NX_CHECK(worst_loaded.supervision().loaded());
+
+    // Tracing is reached through the accessor and the aggregate header keeps
+    // the tracing settings tree out of its includes.
+    const app::Settings tracing_aggregate = loaded;
+    // @scenario app/settings#Tracing settings are reached through the accessor
+    NX_CHECK(tracing_aggregate.tracing().options().max_tracers() == 9U);
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::ifstream header_input{root / "include/nexigen/app/app_settings.hpp"};
+    const std::string header_text{std::istreambuf_iterator<char>{header_input},
+                                  std::istreambuf_iterator<char>{}};
+    NX_CHECK(header_text.find("#include <nexigen/tracing/") == std::string::npos);
+
+    // Metrics settings render and serialize through the aggregate.
+    metrics::Settings metrics_settings{};
+    metrics_settings = metrics_settings.with_loaded(true);
+    metrics_settings = metrics_settings.with_options(
+        metrics_settings.options().with_collect_interval(std::chrono::nanoseconds{77}));
+    metrics_settings = metrics_settings.with_diagnostics(
+        {{core::SettingsSource::Local, "collect_interval_ns", "bad"}});
+    app::Settings metrics_aggregate{};
+    metrics_aggregate = metrics_aggregate.with_metrics(metrics_settings);
+    const std::string metrics_text = metrics_aggregate.to_string();
+    // @scenario app/settings#Metrics settings render and serialize
+    NX_CHECK(metrics_text.find("collect_interval_ns") != std::string::npos);
+    NX_CHECK(metrics_text.find("max_counters") != std::string::npos);
+    NX_CHECK(metrics_text.find("loaded=true") != std::string::npos);
+    NX_CHECK(metrics_text.find("bad") != std::string::npos);
+    nlohmann::json metrics_json;
+    app::to_json(metrics_json, metrics_aggregate);
+    const auto& metrics_member = metrics_json.at("metrics");
+    NX_CHECK(metrics_member.at("loaded") == true);
+    NX_CHECK(metrics_member.at("collect_interval_ns") == 77);
+    NX_CHECK(metrics_member.contains("max_counters"));
+    NX_CHECK(metrics_member.contains("max_meters"));
+    NX_CHECK(metrics_member.at("diagnostics").size() == 1U);
+
+    // Chrono settings render through Settings.
+    chrono::Settings chrono_settings{};
+    chrono_settings = chrono_settings.with_loaded(true);
+    chrono_settings = chrono_settings.with_segment_name("/tmp/opencode/chrono-segment");
+    chrono_settings = chrono_settings.with_options(
+        chrono_settings.options().with_collect_interval(std::chrono::nanoseconds{55}));
+    app::Settings chrono_aggregate{};
+    chrono_aggregate = chrono_aggregate.with_chrono(chrono_settings);
+    const std::string chrono_text = chrono_aggregate.to_string();
+    // @scenario app/settings#Chrono settings render through Settings
+    NX_CHECK(chrono_text.find("ProviderConfig(collect_interval_ns=55") != std::string::npos);
+    NX_CHECK(chrono_text.find("loaded=true") != std::string::npos);
+    nlohmann::json chrono_json;
+    app::to_json(chrono_json, chrono_aggregate);
+    const auto& chrono_member = chrono_json.at("chrono");
+    NX_CHECK(chrono_member.at("segment_name") == "/tmp/opencode/chrono-segment");
+    NX_CHECK(chrono_member.at("collect_interval_ns") == 55);
+    NX_CHECK(chrono_member.at("loaded") == true);
+
+    // Identifier reaches every sink through TelemetryCore.
+    auto infra = make_test_infra<SettingsIdentityProbe>();
+    NX_CHECK(infra != nullptr);
+    if (infra) {
+        auto identity_settings = test_settings();
+        identity_settings = identity_settings.with_app_id(core::AppId::from_literal("RECV"));
+        NX_CHECK(infra->initialize(identity_settings).has_value());
+        // @scenario app/settings#Identifier reaches every sink
+        NX_CHECK(SettingsIdentityProbe::logger_id.text() == "RECV");
+        NX_CHECK(SettingsIdentityProbe::metrics_id.text() == "RECV");
+        NX_CHECK(SettingsIdentityProbe::trace_id.text() == "RECV");
+        NX_CHECK(infra->shutdown().has_value());
+    }
+
+    // Background pool round-trips through settings JSON.
+    nexigen::runtime::CpuSet pool{};
+    NX_CHECK(pool.add(1U).has_value());
+    NX_CHECK(pool.add(3U).has_value());
+    app::Settings pool_settings{};
+    pool_settings = pool_settings.with_background_cpus(pool);
+    nlohmann::json pool_json;
+    app::to_json(pool_json, pool_settings);
+    const nlohmann::json application_document = {
+        {"background_cpus", pool_json.at("background_cpus")}};
+    write_text(application_path, application_document.dump());
+    app::Settings parsed_pool{};
+    // @scenario app/settings#The pool round-trips through settings JSON
+    NX_CHECK(app::load_application_settings(core::SettingsPath{application_path}, parsed_pool)
+                 .has_value());
+    NX_CHECK(parsed_pool.background_cpus() == pool_settings.background_cpus());
+
+    // Unrelated environment names leave the aggregate unchanged.
+    app::AppSettingsPaths empty_paths{};
+    app::Settings baseline{};
+    NX_CHECK(app::load_app_settings(empty_paths, baseline).has_value());
+    EnvGuard unrelated_env{"NEXIGEN_UNRELATED_SETTINGS_ENV"};
+    unrelated_env.set("ignored-value");
+    app::Settings with_unrelated{};
+    NX_CHECK(app::load_app_settings(empty_paths, with_unrelated).has_value());
+    // @scenario app/settings#Unrelated environment names are ignored
+    NX_CHECK(with_unrelated.to_string() == baseline.to_string());
+    unrelated_env.clear();
+
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
 }

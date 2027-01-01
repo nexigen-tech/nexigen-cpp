@@ -3,9 +3,15 @@
 #include "app_test_support.hpp"
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <type_traits>
 
 #include <nexigen/contracts/sm_group_status.hpp>
+#include <nexigen/logging/null_logger.hpp>
+
+// @scenario app/settings#Loader output has no from_json
+static_assert(!has_from_json<app::Settings>::value);
 
 #if defined(NEXIGEN_TEST_HAS_APP_COM)
 #include <nexigen/app/detail/application_impl_definitions.hpp>
@@ -635,15 +641,33 @@ void test_settings_compatibility() {
     published = published.with_options(published.options().with_max_tracers(7U));
     positioned = positioned.with_tracing(published);
     const app::Settings shared_copy = positioned;
+    // @scenario app/settings#A merged tracing value is published before it is read
     NX_CHECK(&shared_copy.tracing() == &positioned.tracing());
     NX_CHECK(shared_copy.tracing().options().max_tracers() == 7U);
+    // @scenario app/settings#App name is set on the aggregate
     NX_CHECK(app::Settings::create("svc").app_name() == "svc");
+    NX_CHECK(app::Settings::create("svc").to_string().find("svc") != std::string::npos);
+    const app::Settings unnamed{};
+    // @scenario app/settings#Empty app name is allowed
+    NX_CHECK(unnamed.app_name().empty());
+    const app::Settings named = app::Settings::create("svc");
+    const std::string named_text = named.to_string();
+    // @scenario app/settings#App name renders and serializes
+    NX_CHECK(named_text.find("svc") != std::string::npos);
+    NX_CHECK(std::format("{}", named) == named_text);
+    nlohmann::json named_json;
+    app::to_json(named_json, named);
+    NX_CHECK(named_json.at("app_name") == "svc");
 
     app::Settings identified{};
+    // @scenario app/settings#Unset identifier is allowed
     NX_CHECK(identified.app_id().empty());
     identified = identified.with_app_id(nexigen::core::AppId::from_literal("CN_LOOP_1"));
+    // @scenario app/settings#Identifier is set on the aggregate
     NX_CHECK(identified.to_string().find("CN_LOOP_1") != std::string::npos);
     const nlohmann::json document = identified;
+    // @scenario app/settings#Identifier renders and serializes
+    NX_CHECK(std::format("{}", identified) == identified.to_string());
     NX_CHECK(document.at("app_id") == "CN_LOOP_1");
 }
 
@@ -671,6 +695,7 @@ void test_supervision_settings() {
     for (const std::string_view token :
          {"SupervisionSettings", "checkpoint_service", "health_service", "claim", "function_group",
           "trigger_service", "loaded", "diagnostics"}) {
+        // @scenario app/settings#Supervision settings render and serialize
         NX_CHECK(text.find(token) != std::string::npos);
     }
     NX_CHECK(std::format("{}", settings) == text);
@@ -701,6 +726,7 @@ void test_supervision_settings() {
     }
 
     // Hostile JSON is rejected atomically under JSON_NOEXCEPTION=1.
+    // @scenario app/settings#Hostile JSON leaves settings unchanged
     NX_CHECK(!app::SupervisionSettings::from_json(nlohmann::json{nullptr}).has_value());
     NX_CHECK(!app::SupervisionSettings::from_json(nlohmann::json{{"checkpoint_service", 1}})
                   .has_value());
@@ -767,6 +793,7 @@ void test_supervision_settings() {
     missing = missing.with_checkpoint_service("stale");
     NX_CHECK(
         app::load_supervision_settings(core::SettingsPath{base + ".json"}, missing).has_value());
+    // @scenario app/settings#Missing file leaves supervision unloaded
     NX_CHECK(!missing.loaded());
     NX_CHECK(missing.checkpoint_service().empty());
     NX_CHECK(missing.diagnostics().empty());
@@ -1290,11 +1317,14 @@ void test_startup_validation_com_boundary() {
 }
 #endif
 
+void test_app_settings_contract_closure();
+
 void run_app_settings_suites() {
     run_suite("settings", test_settings_loaders);
     run_suite("settings_sink", test_settings_sink);
     run_suite("settings_full", test_app_settings_full_coverage);
     run_suite("settings_compat", test_settings_compatibility);
+    run_suite("settings_contract", test_app_settings_contract_closure);
     run_suite("settings_supervision", test_supervision_settings);
     run_suite("settings_validated_types", test_validated_settings_types);
     run_suite("settings_validated_loaders", test_validated_settings_loaders);

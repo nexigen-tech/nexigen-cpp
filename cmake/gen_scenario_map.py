@@ -31,16 +31,20 @@ below target). `tier:critical` must record floor 100 % and target 100 % dated `2
 and every critical capability must be fully bound at floor 100 % immediately
 (an unbound critical scenario or critical floor below 100 fails closed without
 waiting for the target date; the dated diagnostics are retained).
-`tier:standard` and `tier:low` must target below 100 % and may keep partial
-floors. A validated floor below the truncated measured share
-(`(bound * 10000 // total) / 100.0`) fails `--check` naming the scope or
-capability, floor and truncated share. `--update-floors` raises every floor to
-the truncated measured share without lowering or writing on validation errors
-(floor-only rows get `target = floor`; `tier:critical` keeps its target/date;
-stale critical floors are raised to 100 % only when measured is 100 %, and an
-unbound critical capability refuses the update; ADR/reason columns are
-preserved). `--today YYYY-MM-DD` overrides the clock for deterministic
-target-expiry checks.
+`tier:standard` may target below 100 % while partial, and may record target
+100 % only when the standard tier is genuinely closed (every standard
+capability has `bound == total` and risk floor `100.0`, measured share
+`100.00 %`, and the ratchet row has floor `100.0`). An incomplete
+`tier:standard` and `tier:low` must still target below 100 %. A validated floor
+below the truncated measured share (`(bound * 10000 // total) / 100.0`) fails
+`--check` naming the scope or capability, floor and truncated share.
+`--update-floors` raises every floor to the truncated measured share without
+lowering or writing on validation errors (floor-only rows get
+`target = floor`, so a closed standard tier records floor/target `100.0` with
+date `-`; `tier:critical` keeps its target/date; stale critical floors are
+raised to 100 % only when measured is 100 %, and an unbound critical capability
+refuses the update; ADR/reason columns are preserved). `--today YYYY-MM-DD`
+overrides the clock for deterministic target-expiry checks.
 
 Usage:
   gen_scenario_map.py [--root DIR] [--output PATH] [--check]
@@ -754,6 +758,30 @@ def tier_shares(known: dict[str, list[str]],
     }
 
 
+def standard_tier_closed(known: dict[str, list[str]],
+                         risk: dict[str, tuple[str, float]],
+                         cap_stats: dict[str, tuple[int, int, float]],
+                         stats: dict[str, tuple[int, int, float]]) -> bool:
+    """Return True only when the whole standard tier is bound at floor 100.0."""
+    bound, total, measured = stats.get("tier:standard", (0, 0, 0.0))
+    if total <= 0 or bound != total or abs(measured - 100.0) > 1e-9:
+        return False
+    standard_caps = [
+        capability for capability in known
+        if risk.get(capability, ("standard", 0.0))[0] == "standard"
+    ]
+    if not standard_caps:
+        return False
+    return all(
+        capability in risk
+        and risk[capability][0] == "standard"
+        and abs(risk[capability][1] - 100.0) <= 1e-9
+        and cap_stats[capability][1] > 0
+        and cap_stats[capability][0] == cap_stats[capability][1]
+        for capability in standard_caps
+    )
+
+
 def module_shares(known: dict[str, list[str]],
                   rows: list[tuple[str, str, str, str, int]]) -> dict[str, tuple[int, int, float]]:
     """Return module -> (bound, total, share) from the same parsed specs."""
@@ -845,6 +873,7 @@ def evaluate(root: Path, check: bool, today: _dt.date | None = None,
     errors.extend(risk_errors)
     cap_stats = capability_shares(known, rows)
     stats.update(tier_shares(known, rows, risk))
+    standard_closed = standard_tier_closed(known, risk, cap_stats, stats)
     bound_names: dict[str, set[str]] = {}
     for capability, scenario_name, *_rest in rows:
         bound_names.setdefault(capability, set()).add(scenario_name)
@@ -945,7 +974,21 @@ def evaluate(root: Path, check: bool, today: _dt.date | None = None,
                             errors.append(
                                 f"scenario: tier:critical floor must be 100.00%, got "
                                 f"{floor:.2f}%")
-                    elif scope in ("tier:standard", "tier:low"):
+                    elif scope == "tier:standard":
+                        if target >= 100.0 - 1e-9:
+                            if not standard_closed:
+                                errors.append(
+                                    f"scenario: tier:standard target must be below "
+                                    f"100.00%, got {target:.2f}%: standard tier is "
+                                    "not closed (every standard capability must be "
+                                    "fully bound at floor 100.00% with measured share "
+                                    "100.00%)")
+                            elif abs(floor - 100.0) > 1e-9:
+                                errors.append(
+                                    f"scenario: tier:standard target {target:.2f}% "
+                                    "requires floor 100.00% in the closed standard "
+                                    f"tier, got {floor:.2f}%")
+                    elif scope == "tier:low":
                         if target >= 100.0 - 1e-9:
                             errors.append(
                                 f"scenario: {scope} target must be below 100.00%, got "
@@ -1391,6 +1434,78 @@ def self_test() -> int:
         if not any("tier:low target must be below 100.00%" in error for error in errors):
             print(f"self-test FAILED: low target-100 rejection missing: {errors}")
             return 1
+
+        # Closed standard tier: all standard scenarios bound and risk floors
+        # 100.0 accept target 100.0; update-floors records 100/100 with date -.
+        core_test = root / "tests/core/core_test.cpp"
+        saved_core_test = core_test.read_text(encoding="utf-8")
+        decode_test = root / "tests/canopen/decode_test.cpp"
+        saved_decode_test = decode_test.read_text(encoding="utf-8")
+        core_test.write_text(
+            "// @scenario core/result#Success is representable\n"
+            "// @scenario core/result#Conflict has stable value and naming\n"
+            "void test() {}\n", encoding="utf-8")
+        decode_test.write_text(
+            "// @scenario canopen/decoders#Fixture frames decode identically\n"
+            "// @scenario canopen/decoders#Decode tests run without a viewer\n"
+            "void test() {}\n", encoding="utf-8")
+        write_risk({**base_risk,
+                    "core/result": ("standard", 100.0),
+                    "canopen/decoders": ("standard", 100.0)})
+        closed_rows = [
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+            "traceability.scenario\tcore\t100.0\t100.0\t-\t-",
+            "traceability.scenario\tcanopen\t100.0\t100.0\t-\t-",
+            "traceability.scenario\thw\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:critical\t100.0\t100.0\t2027-12-31\t-",
+            "traceability.scenario\ttier:standard\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:low\t0.0\t0.0\t-\t-",
+        ]
+        errors, _share, stats, _ratchet = run_check(closed_rows)
+        if errors or stats["tier:standard"][2] != 100.0:
+            print(f"self-test FAILED: closed standard target-100 rejected: {errors}")
+            return 1
+        closed_stale_rows = [
+            "traceability.scenario\t-\t60.0\t60.0\t-\t-",
+            "traceability.scenario\tcore\t50.0\t50.0\t-\t-",
+            "traceability.scenario\tcanopen\t50.0\t50.0\t-\t-",
+            "traceability.scenario\thw\t80.0\t80.0\t-\t-",
+            "traceability.scenario\ttier:critical\t100.0\t100.0\t2027-12-31\t-",
+            "traceability.scenario\ttier:standard\t50.0\t50.0\t-\t-",
+            "traceability.scenario\ttier:low\t0.0\t0.0\t-\t-",
+        ]
+        ratchet_path.write_text(
+            header + "".join(row + "\n" for row in closed_stale_rows),
+            encoding="utf-8")
+        changed_ratchet, changed_risk, update_errors = update_floors(
+            root, today=FIXTURE_TODAY)
+        closed_after = {
+            line.split("\t")[1]: line.split("\t")
+            for line in ratchet_path.read_text(encoding="utf-8").splitlines()[1:]
+        }
+        if update_errors or changed_risk != 0 or changed_ratchet != 5 or \
+                closed_after["tier:standard"][2:5] != ["100.0", "100.0", "-"] or \
+                closed_after["tier:critical"][2:5] != ["100.0", "100.0", "2027-12-31"]:
+            print(f"self-test FAILED: closed standard update-floors: "
+                  f"{changed_ratchet}/{changed_risk} {update_errors} {closed_after}")
+            return 1
+        _rows, errors, _share, _stats, _ratchet = evaluate(
+            root, check=True, today=FIXTURE_TODAY)
+        if errors:
+            print(f"self-test FAILED: updated closed standard rejected: {errors}")
+            return 1
+        ratchet_text = ratchet_path.read_text(encoding="utf-8")
+        changed_ratchet, changed_risk, update_errors = update_floors(
+            root, today=FIXTURE_TODAY)
+        if update_errors or (changed_ratchet, changed_risk) != (0, 0) or \
+                ratchet_path.read_text(encoding="utf-8") != ratchet_text:
+            print(f"self-test FAILED: closed standard update-floors not idempotent: "
+                  f"{changed_ratchet}/{changed_risk} {update_errors}")
+            return 1
+        core_test.write_text(saved_core_test, encoding="utf-8")
+        decode_test.write_text(saved_decode_test, encoding="utf-8")
+        write_risk(base_risk)
+        ratchet_path.write_text(header, encoding="utf-8")
 
         expired = [
             row if not row.startswith("traceability.scenario\ttier:standard\t")

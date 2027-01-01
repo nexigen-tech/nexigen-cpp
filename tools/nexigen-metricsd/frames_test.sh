@@ -33,6 +33,29 @@ if [ ! -f "$DIR/store/metrics_history.jsonl" ]; then
     exit 1
 fi
 
+# A notification with no queued frame must be consumed so the wait set blocks
+# again rather than spinning.
+"$PRODUCER" Nexigen/Test/MetricsdFrames 1 --notify-only >"$DIR/notify.log" 2>&1
+if [ $? -ne 0 ]; then
+    echo "notification-only producer failed" >&2
+    cat "$DIR/notify.log" >&2
+    cat "$DIR/log" >&2
+    exit 1
+fi
+cpu_ticks() {
+    awk '{print $14 + $15}' "/proc/$1/stat"
+}
+sleep 0.1
+CPU_BEFORE="$(cpu_ticks "$PID")"
+sleep 0.5
+CPU_AFTER="$(cpu_ticks "$PID")"
+# @scenario metrics/metrics-daemon#Notification activation is consumed
+if [ "$CPU_AFTER" != "$CPU_BEFORE" ] || ! kill -0 "$PID" 2>/dev/null; then
+    echo "unconsumed notification spun the daemon: $CPU_BEFORE -> $CPU_AFTER" >&2
+    cat "$DIR/log" >&2
+    exit 1
+fi
+
 "$PRODUCER" Nexigen/Test/MetricsdFrames 40 >"$DIR/producer.log" 2>&1
 if [ $? -ne 0 ]; then
     echo "frame producer failed" >&2

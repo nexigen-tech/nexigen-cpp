@@ -39,8 +39,8 @@ in the surface.
 - **WHEN** a `SpamProtectionConfig` with a non-default enable flag, window,
   quota, and bypass level passes through `to_json` then `from_json` under
   `JSON_NOEXCEPTION=1`
-- **THEN** every field is recovered and a malformed document leaves the target
-  unchanged without throwing
+- **THEN** every field is recovered and a malformed document is rejected
+  atomically without throwing
 
 #### Scenario: Spam protection formatter matches to_string
 
@@ -49,11 +49,14 @@ in the surface.
 
 ### Requirement: Runtime reconfiguration is wait-free
 
-The system SHALL provide `set_log_level(LogLevel) noexcept` and `set_spam_protection_config(const SpamProtectionConfig&) noexcept` publishing new thresholds/quotas through relaxed atomics without blocking, allocating, or taking mutexes.
+Loggers SHALL provide `set_level(core::LogLevel) noexcept` and the producer hot-path
+engine SHALL provide `set_spam_protection_config(const SpamProtectionConfig&) noexcept`
+publishing new thresholds/quotas through relaxed atomics without blocking, allocating,
+or taking mutexes.
 
 #### Scenario: Runtime reconfiguration never blocks producers
 
-- **WHEN** `set_log_level` or `set_spam_protection_config` is called concurrently with producer logging
+- **WHEN** `set_level` or `set_spam_protection_config` is called concurrently with producer logging
 - **THEN** the call completes in bounded steps with no mutex, spin, yield, sleep, or CAS loop, and producers observe the new values on subsequent calls without stalling
 
 ### Requirement: Message capacity is runtime-configurable

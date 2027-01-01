@@ -671,6 +671,7 @@ void test_provider_config() {
     metrics::MetricProviderDraft back{};
     metrics::from_json(j, back);
     NX_CHECK(back.collect_interval == std::chrono::nanoseconds{10'000'000});
+    // @scenario metrics/snapshot-format#Background CPU array sets the pool
     NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x3));
     NX_CHECK(back.capacity.max_meters == 7U && back.capacity.max_counters == 9U);
     NX_CHECK(back.capacity.max_gauges == 64U); // untouched fields keep defaults
@@ -1203,6 +1204,7 @@ void test_metrics_worker_thread_settings() {
     NX_CHECK(::setenv("NEXIGEN_METRICS_CORE_MASK", "3", 1) == 0);
     NX_CHECK(load_metrics_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics().empty());
+    // @scenario metrics/metrics-settings#Invalid override is a diagnostic
     NX_CHECK(merged.options().background_cpus().empty());
     NX_CHECK(::unsetenv("NEXIGEN_METRICS_CORE_MASK") == 0);
 
@@ -1339,6 +1341,8 @@ void test_capacity_policy_and_settings_builder_edges() {
     }
 }
 
+void run_metrics_settings_spec_closure();
+
 void suite_provider_config() {
     run_suite("provider_config", test_provider_config);
     run_suite("capacity_policy_settings_edges", test_capacity_policy_and_settings_builder_edges);
@@ -1352,4 +1356,5 @@ void suite_metrics_worker_thread_settings() {
     run_suite("metrics_worker_thread_settings", test_metrics_worker_thread_settings);
     run_suite("metrics_nested_sink_settings", test_metrics_nested_sink_settings);
     run_suite("wave4_metrics_sink_settings_edges", test_wave4_metrics_sink_settings_edges);
+    run_metrics_settings_spec_closure();
 }

@@ -1,6 +1,9 @@
 // Split from metrics_test.cpp: nexigen::metrics policy enums.
 #include <type_traits>
 #include <bit>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 #include "metrics_test_support.hpp"
 
@@ -117,6 +120,7 @@ void test_policy_json() {
     NX_CHECK(j.get<std::string>() == "MultiThreaded");
     ConcurrencyPolicy concurrency = ConcurrencyPolicy::SingleThreaded;
     metrics::from_json(j, concurrency);
+    // @scenario metrics/policy-enums#Policy JSON round-trips
     NX_CHECK(concurrency == ConcurrencyPolicy::MultiThreaded);
 
     j = metrics::AccessPolicy::WriteOnly;
@@ -137,6 +141,7 @@ void test_policy_json() {
     // Malformed input never aborts and never changes the value.
     const nlohmann::json number = 42;
     metrics::from_json(number, concurrency);
+    // @scenario metrics/policy-enums#Invalid JSON is rejected without aborting
     NX_CHECK(concurrency == ConcurrencyPolicy::MultiThreaded);
     const nlohmann::json object = nlohmann::json{{"a", 1}};
     metrics::from_json(object, access);
@@ -161,6 +166,7 @@ void test_policy_json() {
 }
 
 void test_policy_format() {
+    // @scenario metrics/policy-enums#Policy enums format by canonical name
     NX_CHECK(std::format("{}", metrics::ConcurrencyPolicy::SingleThreaded) == "SingleThreaded");
     NX_CHECK(std::format("{}", metrics::AccessPolicy::Readable) == "Readable");
     NX_CHECK(std::format("{}", metrics::ResetPolicy::Cumulative) == "Cumulative");
@@ -169,8 +175,37 @@ void test_policy_format() {
     NX_CHECK(std::format("{}", metrics::MetricKind::State) == "State");
     NX_CHECK(std::format("{}", metrics::MetricKind::ObservableCounter) == "ObservableCounter");
     // Width and alignment pass through to the string-view formatter.
+    // @scenario metrics/policy-enums#Width and alignment are honored
     NX_CHECK(std::format("{:>20}", metrics::AccessPolicy::WriteOnly) ==
              std::string(11, ' ') + "WriteOnly");
+}
+
+void test_policy_hot_path_source_contract() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const auto read_file = [&](const char* relative) {
+        std::ifstream input{root / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+    };
+    const char* const hot_headers[] = {
+        "include/nexigen/metrics/metric_provider.hpp",
+        "include/nexigen/metrics/metric_snapshot.hpp",
+        "include/nexigen/metrics/counter.hpp",
+        "include/nexigen/metrics/gauge.hpp",
+        "include/nexigen/metrics/descriptive_statistics.hpp",
+        "include/nexigen/metrics/explicit_histogram.hpp",
+        "include/nexigen/metrics/exponential_histogram.hpp",
+        "include/nexigen/metrics/state_gauge.hpp",
+        "include/nexigen/metrics/observable_counter.hpp",
+    };
+    for (const char* relative : hot_headers) {
+        const std::string source = read_file(relative);
+        // @scenario metrics/policy-enums#Serialization stays off the hot path
+        NX_CHECK(source.find("snapshot_format") == std::string::npos);
+        NX_CHECK(source.find("nlohmann/json.hpp") == std::string::npos);
+        // @scenario metrics/policy-enums#Formatting remains cold path
+        NX_CHECK(source.find("std::format(") == std::string::npos);
+    }
 }
 
 // --- concepts (spec metrics/metric-concepts).
@@ -187,4 +222,5 @@ void suite_policy_json() {
 
 void suite_policy_format() {
     run_suite("policy_format", test_policy_format);
+    run_suite("policy_hot_path_source", test_policy_hot_path_source_contract);
 }

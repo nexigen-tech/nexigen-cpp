@@ -169,10 +169,13 @@ void test_config_strings() {
 
     ConsoleLogDraft console_cfg{};
     console_cfg.policy.initial_level = LogLevel::Warning;
+    console_cfg.policy.worker_poll_interval_us = 4321U;
     console_cfg.worker_thread = worker_spec;
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
     NX_CHECK(s.find("worker_thread=ThreadSpec(") != std::string::npos);
+    // @scenario logging/console-logger#Config dump renders the ceiling
+    NX_CHECK(s.find("worker_poll_interval_us=4321") != std::string::npos);
     NX_CHECK(to_string(console_cfg) == s); // ADL friend form
     NX_CHECK(std::format("{}", console_cfg) == s);
     ConsoleLogDraft console_back{};

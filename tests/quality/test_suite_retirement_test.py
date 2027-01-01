@@ -286,9 +286,9 @@ ANNOTATION_COUNTS = {
     "logview": 0,
     "com": 6,
     "exec": 60,
-    "app_runtime": 43,
+    "app_runtime": 46,
     "phm": 99,
-    "telemetry": 58,
+    "telemetry": 69,
     "state_client": 56,
     "log_daemon": 28,
 }
@@ -300,7 +300,7 @@ CHECK_COUNTS = {
     "exec": 403,
     "app_runtime": 395,
     "phm": 524,
-    "telemetry": 365,
+    "telemetry": 413,
     "state_client": 296,
     "log_daemon": 255,
 }
@@ -390,11 +390,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 276,
     "cli_tools": 22,
-    "capabilities": 251,
-    "requirements": 1928,
-    "scenarios": 5931,
-    "adrs": 144,
-    "archived_changes": 440,
+    "capabilities": 252,
+    "requirements": 1934,
+    "scenarios": 5953,
+    "adrs": 145,
+    "archived_changes": 441,
 }
 
 
@@ -886,7 +886,7 @@ def test_no_production_public_or_fact_drift() -> None:
         r"suite/metrics_bridge_config)\.hpp|"
         r"logging/(?:com_logger|com_sink|com_sink_settings|iceoryx2_logger|"
         r"iceoryx2_sink|iceoryx2_sink_settings|log_frame|log_service_options|"
-        r"logger_cold_path|logger_core|settings|throttle_config)\.hpp|"
+        r"logger_cold_path|logger_core|logger_options|settings|throttle_config)\.hpp|"
         r"metrics/(?:com_metric_sink|com_metric_sink_config|com_metric_sink_settings|"
         r"iceoryx2_metric_sink|iceoryx2_metric_sink_config|"
         r"iceoryx2_metric_sink_settings|metric_frame|metric_provider|metrics_settings)\.hpp|"

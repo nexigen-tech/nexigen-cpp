@@ -109,6 +109,7 @@ void test_daemon_e2e() {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
+    // @scenario metrics/metrics-daemon#Frame arrives and is processed
     NX_CHECK(window.size() >= 1U);
 
     // JSONL history line for the window.

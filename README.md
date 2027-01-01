@@ -21,11 +21,11 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 251 |
-| `requirements` | 1928 |
-| `scenarios` | 5931 |
-| `adrs` | 144 |
-| `archived_changes` | 440 |
+| `capabilities` | 252 |
+| `requirements` | 1934 |
+| `scenarios` | 5953 |
+| `adrs` | 145 |
+| `archived_changes` | 441 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -38,7 +38,7 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-reaches 3 134 data rows (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108`, zero preflight, ADR 0137/0138/0139/0140/0145); post-archive archive freeze
+reaches 3 352 data rows (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108 + 109 + 109`, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145/0146); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
 reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` test-cycle truth (ADR 0138).
 

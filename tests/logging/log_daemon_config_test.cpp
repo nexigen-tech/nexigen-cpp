@@ -69,12 +69,15 @@ void test_log_daemon_config_round_trip() {
     with_unknown["unknown_key"] = nlohmann::json{{"nested", true}};
     LogDaemonDraft parsed{};
     core::SettingsDiagnostic why{};
+    // @scenario logging/config-json#Unknown keys are ignored
     NX_CHECK(nexigen::logging::parse_log_daemon_config(with_unknown, parsed, &why).has_value());
     NX_CHECK(why.field.empty());
+    // @scenario logging/config-json#Valid document applies
     NX_CHECK(nlohmann::json(parsed) == document);
 
     LogDaemonDraft json_parsed{};
     nexigen::logging::from_json(with_unknown, json_parsed);
+    // @scenario logging/config-json#Unknown keys are ignored and valid documents apply
     NX_CHECK(nlohmann::json(json_parsed) == document);
 
     // A non-object document is ignored and leaves the target untouched.
@@ -85,6 +88,7 @@ void test_log_daemon_config_round_trip() {
                                                        &ignored_why)
                  .has_value());
     NX_CHECK(ignored_why.field.empty());
+    // @scenario logging/config-json#Non-object document is ignored
     NX_CHECK(nlohmann::json(ignored_target) == before);
 
     std::printf("log_daemon_config: writer, unknown keys and non-object input\n");
@@ -113,16 +117,20 @@ void test_log_daemon_config_strict_rejections() {
         NX_CHECK(nlohmann::json(target) == before);
     };
 
+    // @scenario logging/config-json#Malformed daemon scalar rejects the document
     reject_case("service_name type", nlohmann::json{{"service_name", 7}}, "service_name");
     reject_case("log_directory type", nlohmann::json{{"log_directory", true}}, "log_directory");
     reject_case("max_file_size_mb range", nlohmann::json{{"max_file_size_mb", -1}},
                 "max_file_size_mb");
     reject_case("max_archive_files range", nlohmann::json{{"max_archive_files", 4'294'967'296ULL}},
                 "max_archive_files");
+    // @scenario logging/config-json#Unknown storage level rejects the document
     reject_case("storage level", nlohmann::json{{"min_log_level_storage", "chatty"}},
                 "min_log_level_storage");
+    // @scenario logging/config-json#Malformed CPU array rejects the document
     reject_case("cpu array", nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({0, 0})}},
                 "bg_cpu_affinity");
+    // @scenario logging/config-json#Malformed main thread spec rejects the document
     reject_case("main thread", nlohmann::json{{"main_thread", {{"cpus", "bad"}}}}, "main_thread");
     reject_case("flush interval range",
                 nlohmann::json{{"batch_flush_interval_ms", 4'294'967'296ULL}},

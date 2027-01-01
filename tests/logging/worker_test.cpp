@@ -83,6 +83,16 @@ void test_worker_idle_tuning() {
         NX_CHECK(wakeups >= 0 && wakeups < 1200);
     }
 
+    // Console logger idle tuning uses the same ceiling.
+    {
+        static ConsoleLogger<32, 128> logger{};
+        ConsoleLogDraft cfg{};
+        const long wakeups = idle_wakeups(logger, cfg, 500);
+        std::printf("worker_idle_tuning: console default poll -> %ld wake-ups / 500 ms\n", wakeups);
+        // @scenario logging/console-logger#Idle console writer wake-ups are bounded by the ceiling
+        NX_CHECK(wakeups >= 0 && wakeups < 1200);
+    }
+
     // Raised ceiling: ~30 wake-ups/s expected; flush() still completes and
     // the record is durable (flush is answered at the next wake-up).
     {

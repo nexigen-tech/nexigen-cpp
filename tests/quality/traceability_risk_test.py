@@ -218,19 +218,52 @@ class TraceabilityRiskTest(unittest.TestCase):
                       "(measured 50.00%)", result.stdout)
         self.assertIn("tier:standard target must be below 100.00%", result.stdout)
 
-    def test_standard_or_low_tier_cannot_target_100(self) -> None:
+    def test_incomplete_standard_tier_cannot_target_100(self) -> None:
         fixture = self.fixture()
-        for tier in ("standard", "low"):
-            with self.subTest(tier=tier):
-                result = self.generated_check(fixture, [
-                    "traceability.scenario\t-\t50.0\t50.0\t-\t-",
-                    f"traceability.scenario\ttier:{tier}\t0.0\t100.0\t2027-12-31\t-",
-                ])
-                # @scenario quality/definition-of-done#Standard or low tier cannot target 100%
-                self.assertNotEqual(result.returncode, 0,
-                                    result.stdout + result.stderr)
-                self.assertIn(f"tier:{tier} target must be below 100.00%",
-                              result.stdout)
+        result = self.generated_check(fixture, [
+            "traceability.scenario\t-\t50.0\t50.0\t-\t-",
+            "traceability.scenario\ttier:standard\t0.0\t100.0\t2027-12-31\t-",
+        ])
+        # @scenario quality/definition-of-done#Standard or low tier cannot target 100%
+        self.assertNotEqual(result.returncode, 0,
+                            result.stdout + result.stderr)
+        self.assertIn("tier:standard target must be below 100.00%",
+                      result.stdout)
+        self.assertIn("standard tier is not closed", result.stdout)
+        low_risk = self.fixture(
+            risk=RISK_HEADER + "core/result\tstandard\t50.0\tfixture risk\n")
+        low_risk.write("tests/core/core_test.cpp", ALL_BOUND)
+        result = self.generated_check(low_risk, [
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:standard\t0.0\t100.0\t2027-12-31\t-",
+        ])
+        self.assertNotEqual(result.returncode, 0,
+                            result.stdout + result.stderr)
+        self.assertIn("tier:standard target must be below 100.00%",
+                      result.stdout)
+
+    def test_low_tier_cannot_target_100(self) -> None:
+        fixture = self.fixture()
+        result = self.generated_check(fixture, [
+            "traceability.scenario\t-\t50.0\t50.0\t-\t-",
+            "traceability.scenario\ttier:low\t0.0\t100.0\t2027-12-31\t-",
+        ])
+        self.assertNotEqual(result.returncode, 0,
+                            result.stdout + result.stderr)
+        self.assertIn("tier:low target must be below 100.00%", result.stdout)
+
+    def test_closed_standard_tier_accepts_target_100(self) -> None:
+        fixture = self.fixture(
+            risk=RISK_HEADER + "core/result\tstandard\t100.0\tfixture reason\n")
+        fixture.write("tests/core/core_test.cpp", ALL_BOUND)
+        result = self.generated_check(fixture, [
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:standard\t100.0\t100.0\t-\t-",
+        ])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("tier:standard 100.00%", result.stdout)
+        self.assertNotIn("tier:standard target must be below 100.00%",
+                         result.stdout)
 
     def test_standard_full_binding_floor_100_passes(self) -> None:
         fixture = self.fixture(

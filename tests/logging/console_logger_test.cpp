@@ -100,22 +100,30 @@ void test_console() {
     NX_CHECK(count_char(out_buf, out_len, '\n') == expected_out);
     NX_CHECK(count_char(err_buf, err_len, '\n') >= 2); // 2 user + optional drop summary
     NX_CHECK(std::strstr(out_buf, "stdout dbg") != nullptr);
+    // @scenario logging/console-logger#Ordinary messages go to stdout
     NX_CHECK(std::strstr(out_buf, "hello out") != nullptr);
+    NX_CHECK(std::strstr(err_buf, "hello out") == nullptr);
     NX_CHECK(std::strstr(out_buf, "hello err") == nullptr);
+    // @scenario logging/console-logger#Destruction does not lose accepted records
     NX_CHECK(std::strstr(out_buf, "destr a") != nullptr);
     NX_CHECK(std::strstr(out_buf, "destr b") != nullptr);
     // rendered deferred formats reached the console exactly (spec scenarios)
+    // @scenario logging/console-logger#Enum and float arguments render in the line
     NX_CHECK(std::strstr(out_buf, "Прямой вызов метода debug. Давление: 0.0025") != nullptr);
     // @scenario core/log-level#Level formats inside a log call
+    // @scenario logging/console-logger#Levels format directly
     NX_CHECK(std::strstr(out_buf, "Level is warning") != nullptr);
+    // @scenario logging/console-logger#Problems go to stderr
     NX_CHECK(std::strstr(err_buf, "hello err") != nullptr);
     NX_CHECK(std::strstr(err_buf, "fatal err") != nullptr);
     NX_CHECK(std::strstr(err_buf, "storm") == nullptr);
     // ordering on the stdout stream
     const char* p_dbg = std::strstr(out_buf, "stdout dbg");
     const char* p_hi = std::strstr(out_buf, "hello out");
+    // @scenario logging/console-logger#Records reach the console in FIFO order
     NX_CHECK(p_dbg != nullptr && p_hi != nullptr && p_dbg < p_hi);
     // self-descriptive pieces: lowercase level, basename:line, function
+    // @scenario logging/console-logger#Line is self-descriptive
     NX_CHECK(std::strstr(out_buf, " info ") != nullptr);
     NX_CHECK(std::strstr(out_buf, "console_logger_test.cpp:") != nullptr);
     NX_CHECK(std::strstr(out_buf, "test_console") != nullptr);
@@ -170,11 +178,13 @@ void test_console_write_failure() {
             logger.info("lost {}", i);
         }
         const core::Status first = logger.flush();
+        // @scenario logging/console-logger#A write failure is reported by the next flush
         NX_CHECK(!first.has_value());
         NX_CHECK(first.error() == core::ErrorCode::SystemError);
 
         // The report is cleared: no write happened between the two flushes.
         const core::Status second = logger.flush();
+        // @scenario logging/console-logger#The failure report is cleared
         NX_CHECK(second.has_value());
 
         // Warning routes to stderr, which is also closed; the next flush sees it.
@@ -330,6 +340,8 @@ void test_console_continuous_flush() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         }
+        // @scenario logging/console-logger#Flush returns after the last record is visible
+        // @scenario logging/console-logger#Continuous production does not extend the barrier
         NX_CHECK(marker_visible);
 
         producer.join();
@@ -427,6 +439,7 @@ void test_console_truncation() {
             logger.info(long_message);
         }
         const core::Status first = logger.flush();
+        // @scenario logging/console-logger#Long message is written truncated and reported once
         NX_CHECK(!first.has_value());
         NX_CHECK(first.error() == core::ErrorCode::SystemError);
         // @scenario logging/log-record#Render overflow is bounded
@@ -549,6 +562,8 @@ void test_console_truncation() {
     ::close(out_pipe[0]);
     NX_CHECK(out_len > 0U); // the truncated lines were actually written
     const std::string_view captured(out_buf, out_len);
+    // @scenario logging/console-logger#Truncated metadata does not split a sequence
+    // @scenario logging/console-logger#Cyrillic message is cut at a code-point boundary
     NX_CHECK(captured.find("mmmmmmmm") != std::string_view::npos);     // long message prefix
     NX_CHECK(captured.find("ffffffff") != std::string_view::npos);     // long-line function text
     NX_CHECK(captured.find("\xD0\x9F") != std::string_view::npos);     // Cyrillic prefix written
@@ -641,6 +656,7 @@ void test_console_concurrent_truncation() {
     first.join();
     second.join();
     slowest = first_elapsed > second_elapsed ? first_elapsed : second_elapsed;
+    // @scenario logging/console-logger#Long line is counted without blocking the producer
     NX_CHECK(slowest < std::chrono::seconds(2)); // producers never wait on the writer
 
     const core::Status reported = worker.flush();
@@ -697,6 +713,160 @@ void test_console_validated_initialize() {
     NX_CHECK(rejected.quiesce().has_value());
 }
 
+void test_console_spec_closure() {
+    ConsoleLogDraft defaults{};
+    const auto default_validated = make_validated_console_logger_config(defaults);
+    NX_CHECK(default_validated.has_value());
+    if (default_validated.has_value()) {
+        const SpamProtectionConfig default_spam{};
+        // @scenario logging/console-logger#Default console config uses the default anti-spam policy
+        NX_CHECK(default_validated->policy().spam_protection().enable_repeat_suppression() ==
+                 default_spam.enable_repeat_suppression());
+        NX_CHECK(default_validated->policy().spam_protection().repeat_suppression_window_ms() ==
+                 default_spam.repeat_suppression_window_ms());
+        NX_CHECK(default_validated->policy().spam_protection().max_messages_per_sec_per_shard() ==
+                 default_spam.max_messages_per_sec_per_shard());
+        NX_CHECK(default_validated->policy().spam_protection().bypass_min_level() ==
+                 default_spam.bypass_min_level());
+    }
+
+    ConsoleLogDraft raw{};
+    raw.policy.initial_level = LogLevel::Debug;
+    raw.policy.worker_poll_interval_us = 4321U;
+    raw.policy.spam_protection.enable_repeat_suppression = true;
+    raw.policy.spam_protection.repeat_suppression_window_ms = 77U;
+    raw.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
+    raw.policy.spam_protection.bypass_min_level = LogLevel::Error;
+    NX_CHECK(raw.worker_thread.set_name("spec-console").has_value());
+    const auto validated = make_validated_console_logger_config(raw);
+    NX_CHECK(validated.has_value());
+    if (!validated.has_value()) {
+        return;
+    }
+    const auto& config = *validated;
+    const std::string config_text = config.to_string();
+    // @scenario logging/console-logger#Config and logger render
+    NX_CHECK(config_text.find("debug") != std::string::npos);
+    NX_CHECK(config_text.find("worker_thread=ThreadSpec(") != std::string::npos);
+    NX_CHECK(config_text.find("worker_poll_interval_us=4321") != std::string::npos);
+    // @scenario logging/console-logger#Console config diagnostics include anti-spam fields
+    NX_CHECK(config_text.find("enable_repeat_suppression=true") != std::string::npos);
+    NX_CHECK(config_text.find("repeat_suppression_window_ms=77") != std::string::npos);
+    NX_CHECK(config_text.find("max_messages_per_sec_per_shard=13") != std::string::npos);
+    NX_CHECK(config_text.find("bypass_min_level=error") != std::string::npos);
+    NX_CHECK(std::format("{}", config) == config_text);
+
+    nlohmann::json document;
+    to_json(document, config);
+    const auto parsed = ValidatedConsoleLoggerConfig::from_json(document);
+    NX_CHECK(parsed.has_value());
+    if (parsed.has_value()) {
+        // @scenario logging/console-logger#Console config JSON round-trips the policy
+        NX_CHECK(parsed->policy().spam_protection().enable_repeat_suppression());
+        NX_CHECK(parsed->policy().spam_protection().repeat_suppression_window_ms() == 77U);
+        NX_CHECK(parsed->policy().spam_protection().max_messages_per_sec_per_shard() == 13U);
+        NX_CHECK(parsed->policy().spam_protection().bypass_min_level() == LogLevel::Error);
+        NX_CHECK(parsed->worker_thread() == config.worker_thread());
+    }
+
+    ConsoleLogger<32, 128> logger{};
+    NX_CHECK(logger.initialize(config).has_value());
+    for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+    // @scenario logging/console-logger#Flush on an idle logger succeeds immediately
+    NX_CHECK(logger.pending() == 0U);
+    NX_CHECK(logger.flush().has_value());
+    const std::string logger_text = logger.to_string();
+    NX_CHECK(logger_text.find("ConsoleLogger(level=debug") != std::string::npos);
+    NX_CHECK(logger_text.find("message_capacity=") != std::string::npos);
+    NX_CHECK(logger_text.find("pending=") != std::string::npos);
+    NX_CHECK(logger_text.find("dropped=") != std::string::npos);
+    // @scenario logging/console-logger#Console diagnostics render
+    const std::string dropped_text = logger.dropped().to_string();
+    NX_CHECK(dropped_text.find("rate_limited=") != std::string::npos);
+    NX_CHECK(dropped_text.find("total=") != std::string::npos);
+
+    const std::string capture_path =
+        "/tmp/opencode/console-spec-closure-" + std::to_string(::getpid()) + ".out";
+    const auto capture_stdout = [&](auto&& action) -> std::string {
+        const int fd = ::open(capture_path.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0644);
+        NX_CHECK(fd >= 0);
+        const int saved = ::dup(STDOUT_FILENO);
+        const int saved_err = ::dup(STDERR_FILENO);
+        NX_CHECK(saved >= 0 && saved_err >= 0);
+        NX_CHECK(::dup2(fd, STDOUT_FILENO) == STDOUT_FILENO);
+        NX_CHECK(::dup2(fd, STDERR_FILENO) == STDERR_FILENO);
+        static_cast<void>(::close(fd));
+        action();
+        NX_CHECK(::dup2(saved, STDOUT_FILENO) == STDOUT_FILENO);
+        NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
+        static_cast<void>(::close(saved));
+        static_cast<void>(::close(saved_err));
+        std::ifstream input(capture_path, std::ios::binary);
+        const std::string captured{std::istreambuf_iterator<char>{input},
+                                   std::istreambuf_iterator<char>{}};
+        return captured;
+    };
+    logger.set_level(LogLevel::Warning);
+    NX_CHECK(logger.level() == LogLevel::Warning);
+    const std::string filtered_output = capture_stdout([&] {
+        logger.info("filtered below level");
+        logger.warning("visible at warning");
+        NX_CHECK(logger.flush().has_value());
+    });
+    // @scenario logging/console-logger#Runtime level filtering is visible
+    NX_CHECK(filtered_output.find("filtered below level") == std::string::npos);
+    NX_CHECK(filtered_output.find("visible at warning") != std::string::npos);
+    NX_CHECK(logger.quiesce().has_value());
+
+    const int devnull = ::open("/dev/null", O_WRONLY);
+    NX_CHECK(devnull >= 0);
+    if (devnull >= 0) {
+        const int saved_out = ::dup(STDOUT_FILENO);
+        const int saved_err = ::dup(STDERR_FILENO);
+        NX_CHECK(saved_out >= 0 && saved_err >= 0);
+        NX_CHECK(::dup2(devnull, STDOUT_FILENO) == STDOUT_FILENO);
+        NX_CHECK(::dup2(devnull, STDERR_FILENO) == STDERR_FILENO);
+        ConsoleLogger<16, 128> small{};
+        ConsoleLogDraft small_cfg{};
+        small_cfg.policy.initial_level = LogLevel::Info;
+        small_cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
+        NX_CHECK(small.initialize(small_cfg).has_value());
+        for (int i = 0; i < 5000 && !small.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(small.writer_started());
+        const auto started = std::chrono::steady_clock::now();
+        std::vector<std::thread> producers;
+        for (int t = 0; t < 4; ++t) {
+            producers.emplace_back([&small, t] {
+                for (int i = 0; i < 100; ++i) {
+                    small.info("storm {} {}", t, i);
+                }
+            });
+        }
+        for (auto& producer : producers) {
+            producer.join();
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        const std::uint64_t drops = small.dropped().total();
+        const bool flushed = small.flush().has_value();
+        const bool quiesced = small.quiesce().has_value();
+        NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+        NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
+        static_cast<void>(::close(saved_out));
+        static_cast<void>(::close(saved_err));
+        static_cast<void>(::close(devnull));
+        // @scenario logging/console-logger#Producer never waits on the console
+        NX_CHECK(elapsed < std::chrono::seconds(2));
+        NX_CHECK(drops > 0U);
+        NX_CHECK(flushed);
+        NX_CHECK(quiesced);
+    }
+    static_cast<void>(std::remove(capture_path.c_str()));
+}
 } // namespace
 
 void suite_console() {
@@ -707,4 +877,5 @@ void suite_console() {
     run_suite("console_truncation", test_console_truncation);
     run_suite("console_concurrent_truncation", test_console_concurrent_truncation);
     run_suite("console_validated_config", test_console_validated_initialize);
+    run_suite("console_spec_closure", test_console_spec_closure);
 }

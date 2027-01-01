@@ -355,6 +355,7 @@ void test_console_config_serializes_worker_spec() {
     NX_CHECK(parsed.worker_thread.priority() == 10);
     NX_CHECK(parsed.worker_thread.apply_mode() == ThreadApplyMode::Required);
     NX_CHECK(parsed.to_string().find("worker_thread=ThreadSpec(") != std::string::npos);
+    // @scenario logging/console-logger#Config JSON and formatter preserve the worker spec
     NX_CHECK(std::format("{}", parsed) == parsed.to_string());
 }
 

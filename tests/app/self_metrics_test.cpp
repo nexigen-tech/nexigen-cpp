@@ -249,6 +249,7 @@ void test_rejection_surfaces_at_startup() {
         return;
     }
     const core::Status started = app->initialize(test_settings());
+    // @scenario logging/composite-logger#Rejection surfaces at startup
     NX_CHECK(!started.has_value());
     if (!started.has_value()) {
         NX_CHECK(started.error() == core::ErrorCode::InvalidArgument);

@@ -38,37 +38,53 @@ namespace {
     return frame;
 }
 
-} // namespace
+struct Args {
+    const char* service{nullptr};
+    std::uint32_t count{0};
+    bool notify_only{false};
+};
 
-int main(int argc, char* argv[]) {
-    if (argc != 3) {
-        std::fprintf(stderr, "usage: metricsd_frames_producer <service> <count>\n");
+bool parse_args(int argc, char* argv[], Args& args) {
+    if (argc != 3 && argc != 4) {
+        std::fprintf(stderr, "usage: metricsd_frames_producer <service> <count> [--notify-only]\n");
+        return false;
+    }
+    if (argc == 4) {
+        if (std::strcmp(argv[3], "--notify-only") != 0) {
+            std::fprintf(stderr,
+                         "usage: metricsd_frames_producer <service> <count> [--notify-only]\n");
+            return false;
+        }
+        args.notify_only = true;
+    }
+    args.service = argv[1];
+    args.count = static_cast<std::uint32_t>(std::strtoul(argv[2], nullptr, 10));
+    return args.notify_only || args.count != 0U;
+}
+
+int notify_only(com::Node& node, const com::ServiceName& event) {
+    auto notifier = com::EventNotifier::create(node, event);
+    if (!notifier) {
+        std::fprintf(stderr, "channel creation failed\n");
         return 2;
     }
-    const auto count = static_cast<std::uint32_t>(std::strtoul(argv[2], nullptr, 10));
-    if (count == 0U) {
-        return 2;
+    if (!notifier->notify().has_value()) {
+        std::fprintf(stderr, "notify failed\n");
+        return 1;
     }
-    auto node = com::Node::create();
-    if (!node) {
-        std::fprintf(stderr, "node creation failed\n");
-        return 2;
-    }
-    const auto service = com::ServiceName::create(argv[1]);
-    const std::string event_name = std::string(argv[1]) + "Event";
-    const auto event = com::ServiceName::create(event_name.c_str());
-    if (!service || !event) {
-        std::fprintf(stderr, "service name rejected\n");
-        return 2;
-    }
+    std::printf("notified=1\n");
+    return 0;
+}
+
+int publish_frames(com::Node& node, const com::ServiceName& service, const com::ServiceName& event,
+                   std::uint32_t count) {
     auto publisher =
-        com::Publisher<metrics::MetricFrame, com::TransportHeader>::create(*node, *service);
-    auto notifier = com::EventNotifier::create(*node, *event);
+        com::Publisher<metrics::MetricFrame, com::TransportHeader>::create(node, service);
+    auto notifier = com::EventNotifier::create(node, event);
     if (!publisher || !notifier) {
         std::fprintf(stderr, "channel creation failed\n");
         return 2;
     }
-
     com::TransportHeader header{};
     std::memcpy(header.app_id, "TEST", 4U);
     header.pid = 1U;
@@ -85,4 +101,29 @@ int main(int argc, char* argv[]) {
     }
     std::printf("sent=%u\n", count);
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    Args args{};
+    if (!parse_args(argc, argv, args)) {
+        return 2;
+    }
+    auto node = com::Node::create();
+    if (!node) {
+        std::fprintf(stderr, "node creation failed\n");
+        return 2;
+    }
+    const auto service = com::ServiceName::create(args.service);
+    const std::string event_name = std::string(args.service) + "Event";
+    const auto event = com::ServiceName::create(event_name.c_str());
+    if (!service || !event) {
+        std::fprintf(stderr, "service name rejected\n");
+        return 2;
+    }
+    if (args.notify_only) {
+        return notify_only(*node, *event);
+    }
+    return publish_frames(*node, *service, *event, args.count);
 }

@@ -1,3 +1,42 @@
+## Unreleased — close-standard-residual-traceability
+
+- **Standard residual traceability closure (ADR 0146):** bound all 250 residual
+  unbound scenarios of the 14 partially bound standard capabilities
+  (`app/settings`, `app/policies`, `logging/composite-logger`,
+  `logging/console-logger`, `logging/com-logger`, `logging/logger-options`,
+  `logging/config-json`, `metrics/snapshot-format`, `metrics/metrics-settings`,
+  `metrics/com-metric-sink`, `metrics/policy-enums`, `metrics/metrics-daemon`,
+  `tracing/com-trace-sink`, `tracing/tracing-settings`) with an
+  assertion-level semantic audit, 147 existing-test annotations and 103
+  focused-test scenarios, and explicit MODIFIED spec deltas for
+  `app/settings`, `logging/logger-options`, `metrics/snapshot-format` and
+  `tracing/tracing-settings`; fixed the unknown-kind
+  `MetricRecord::from_json` payload guard in `src/metrics/snapshot_format.cpp`.
+- **Closed standard target and floors:** `cmake/gen_scenario_map.py` accepts
+  `tier:standard` target 100.0 only when the standard tier is fully bound at
+  floor 100.0/measured 100.00 % (incomplete standard and `tier:low` still
+  reject target 100.0); raised the 14 risk rows to floor `100.0` with current
+  N/N reasons (ADR 0146), ratcheted global/module/`tier:standard` floors
+  (global 85.19/85.20 %, standard 100.0/100.0/- closed, low 20.03/20.03/-,
+  critical 100.0/100.0/2027-12-31), no floor lowered.
+- **Guardrails and docs:** added `quality/standard-residual-traceability`
+  (5 requirements / 20 scenarios), `quality/definition-of-done` delta (1
+  requirement / 2 scenarios) and
+  `tests/quality/standard_residual_traceability_test.py` (22 annotations,
+  both Python CTest branches); refreshed ADR 0146/README index, active docs,
+  risk/ratchet registries, generated facts/summary and blocked-policy
+  fixtures.
+- **Archive closeout:** synced all seven delta specs to the main specs,
+  archived the change as `2027-01-02-close-standard-residual-traceability`,
+  added the `quality/standard-residual-traceability` risk/traceability rows
+  and 109 archive-fact correction snapshots (3 243 → 3 352), and ratcheted
+  post-archive floors to global `85.25 %` (5 075 / 5 953), closed standard
+  `100.0/100.0` (2 154 / 2 154 = 100.00 %), low `20.18 %` (222 / 1 100) and
+  `quality/definition-of-done` `36.78`; facts are 18/534/480/54/276/22/
+  252/1 934/5 953/145/441. Post-archive verification is green: 252 specs
+  and 441 archived changes, both coverage tiers, and the sequential
+  eight-cell matrix 8/8 (wall sum 1 579 s).
+
 ## Unreleased — decompose-tool-monoliths-wave2
 
 - **Tool monolith decomposition wave 2 (ADR 0145):** split the eight remaining

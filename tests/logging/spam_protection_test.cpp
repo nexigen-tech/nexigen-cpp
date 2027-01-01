@@ -26,6 +26,7 @@ void test_spam_protection() {
             nexigen::test_support::spam_config(false, 1000U, 100000U, LogLevel::Fatal)};
         detail::SpamShardState st{};
         const std::uint64_t h = detail::message_hash("f.cpp", 1, "msg", nullptr, 0);
+        // @scenario logging/logger-options#Repeat suppression is opt-in
         for (int i = 0; i < 10; ++i) {
             NX_CHECK(sp.check_repeat(st, h, static_cast<std::uint64_t>(i)));
         }
@@ -257,6 +258,7 @@ void test_spam_config_boundary_mixture() {
     prod.emit(LogLevel::Fatal, "fatal bypass");
     prod.emit(LogLevel::Info, "accepted first");
     prod.emit(LogLevel::Info, "throttled second");
+    // @scenario logging/logger-options#Runtime reconfiguration never blocks producers
     NX_CHECK(prod.dropped().throttled == throttled_before + 1U);
 }
 

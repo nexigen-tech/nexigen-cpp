@@ -84,6 +84,8 @@ void test_console_applies_policy() {
     logger.info("different console line");
     NX_CHECK(logger.flush().has_value());
     NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{9});
+    // @scenario logging/console-logger#Console logger applies the configured policy
+    NX_CHECK_EQ(value(meter.accepted), std::uint64_t{2});
     NX_CHECK_EQ(value(meter.rate_limited), std::uint64_t{0});
 }
 

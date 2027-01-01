@@ -13,6 +13,7 @@
 // armed here because the iceoryx2 system allocator would drown it; the
 // guarantee is structural and enforced by review, not by a runtime counter.
 #include <array>
+#include <malloc.h>
 #include "../support/metrics_config_drafts.hpp"
 #include "../support/com_config_drafts.hpp"
 #include <chrono>
@@ -64,8 +65,15 @@ void run_suite(const char* name, void (*body)()) {
                 g_failures - failures_before);
 }
 
+// @scenario metrics/com-metric-sink#Sink satisfies the concept
 static_assert(metrics::concepts::MetricSink<metrics::ComMetricSink>,
               "ComMetricSink must satisfy the MetricSink concept");
+
+template <class T>
+concept DeserializableFromJson =
+    requires(const nlohmann::json& j, T& value) { from_json(j, value); };
+// @scenario metrics/com-metric-sink#Rebinding is construction, not deserialization
+static_assert(!DeserializableFromJson<metrics::ComMetricSink>);
 
 void test_concept_and_diagnostics() {
     auto node = com::Node::create();
@@ -77,9 +85,11 @@ void test_concept_and_diagnostics() {
     config.app_id = nexigen::core::AppId::from_literal("TEST");
     config.service_name = "Nexigen/Test/MetricSinkDiag";
     metrics::ComMetricSink sink{config, &*node};
+    // @scenario metrics/com-metric-sink#Sink renders its state
     NX_CHECK(metrics::to_string(sink) == sink.to_string());
     NX_CHECK(std::format("{}", sink) == sink.to_string());
     NX_CHECK(sink.to_string().find("TEST") != std::string::npos);
+    NX_CHECK(sink.to_string().find(config.service_name) != std::string::npos);
     // Not started yet: on_event reports NotInitialized without allocating.
     metrics::MetricRecord record{};
     metrics::MetricBatchSnapshot batch{};
@@ -87,7 +97,38 @@ void test_concept_and_diagnostics() {
     batch.record_count = 1;
     batch.record_capacity = 1;
     NX_CHECK(!sink.on_event(batch).has_value());
+    // @scenario metrics/com-metric-sink#Flush succeeds
     NX_CHECK(sink.flush().has_value());
+}
+
+void test_sink_callback_allocation_free() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    metrics::MetricSinkDraft config;
+    config.app_id = nexigen::core::AppId::from_literal("ALOC");
+    config.service_name = "Nexigen/Test/MetricSinkAlloc";
+    metrics::ComMetricSink sink{config, &*node};
+    NX_CHECK(sink.start().has_value());
+    metrics::MetricRecord record{};
+    std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "alloc");
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 5U;
+    metrics::MetricBatchSnapshot batch{};
+    batch.stamp = chrono::Timestamp{123};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    NX_CHECK(sink.on_event(batch).has_value()); // warm transport path
+    const std::size_t bytes_before = static_cast<std::size_t>(::mallinfo2().uordblks);
+    const bool accepted = sink.on_event(batch).has_value();
+    const std::size_t bytes_after = static_cast<std::size_t>(::mallinfo2().uordblks);
+    // @scenario metrics/com-metric-sink#Sink callbacks are allocation-free
+    NX_CHECK(accepted);
+    NX_CHECK(bytes_after == bytes_before);
+    sink.stop();
 }
 
 void test_publish_roundtrip() {
@@ -156,6 +197,7 @@ void test_publish_roundtrip() {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
+    // @scenario metrics/com-metric-sink#Every record becomes a frame
     NX_CHECK(received == 2U);
 
     // One notification per batch.
@@ -166,6 +208,8 @@ void test_publish_roundtrip() {
         NX_CHECK(*waited >= 1U);
     }
     NX_CHECK(activations >= 1U);
+    // @scenario metrics/com-metric-sink#Listeners are notified once per batch
+    NX_CHECK(activations == 1U);
 
     NX_CHECK(sink.flush().has_value());
     sink.stop();
@@ -270,6 +314,7 @@ void test_out_of_samples_no_block() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     // Publishing 8 frames into a 2-deep buffer must return promptly: the
     // transport discards the excess (DiscardData) and the sink never blocks.
+    // @scenario metrics/com-metric-sink#Out-of-samples does not block
     NX_CHECK(sink.on_event(batch).has_value());
     sink.stop();
 }
@@ -674,6 +719,7 @@ void test_validated_sink_configuration() {
 
 void test_sink() {
     test_concept_and_diagnostics();
+    test_sink_callback_allocation_free();
     test_validated_sink_configuration();
     test_publish_roundtrip();
     test_burst_no_drop();

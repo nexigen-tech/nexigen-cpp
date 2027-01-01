@@ -139,6 +139,7 @@ bool send_frame(com::Publisher<logging::LogFrame, com::TransportHeader>& publish
 
 // --- LogFrame layout (task 1.1/1.2, spec "Frame layout is fixed") ---
 void test_log_frame() {
+    // @scenario logging/com-logger#Frame layout is fixed and pointer-free
     static_assert(sizeof(logging::LogFrame) == 256);
     static_assert(alignof(logging::LogFrame) == 64);
     static_assert(std::is_trivially_copyable_v<logging::LogFrame>);
@@ -163,6 +164,7 @@ void test_log_frame() {
 
     logging::LogFrame full{};
     std::memcpy(full.app_id, "ABCDEFGHIJKLMNOP", 16U);
+    // @scenario logging/com-logger#Sixteen-byte identifier travels whole
     NX_CHECK(full.app_id_text() == "ABCDEFGHIJKLMNOP");
     nlohmann::json full_json;
     logging::to_json(full_json, full);
@@ -240,6 +242,7 @@ void test_service_shape() {
     }
     NX_CHECK(shape.has_value());
     if (shape.has_value()) {
+        // @scenario logging/com-logger#Publisher installs the shared service shape
         NX_CHECK(shape->max_subscribers == logging::kLogServiceMaxSubscribers);
         NX_CHECK(shape->max_publishers == logging::kLogServiceMaxPublishers);
         NX_CHECK(shape->max_nodes == logging::kLogServiceMaxNodes);
@@ -268,6 +271,7 @@ void test_config_capacity() {
     cfg.max_subscribers = 16U;
     std::string_view field{};
     const auto status = cfg.build(&field);
+    // @scenario logging/com-logger#Diverging capacity is rejected
     NX_CHECK(!status.has_value());
     if (!status.has_value()) {
         NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
@@ -339,6 +343,7 @@ void test_incompatible_service() {
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("OLD");
     const core::Status status = logger.initialize(cfg);
+    // @scenario logging/com-logger#Existing incompatible service is rejected
     NX_CHECK(!status.has_value());
     if (!status.has_value()) {
         NX_CHECK(status.error() == core::ErrorCode::SystemError);
@@ -422,6 +427,7 @@ void test_three_publishers() {
     NX_CHECK(second.flush().has_value());
     NX_CHECK(third.flush().has_value());
 
+    // @scenario logging/com-logger#A third logging application connects
     NX_CHECK(receives_three_logs(*sub1));
     NX_CHECK(receives_three_logs(*sub2));
     NX_CHECK(receives_three_logs(*sub3));
@@ -523,6 +529,7 @@ void test_overflow_gap() {
             all_sent = false;
         }
     }
+    // @scenario logging/com-logger#Slow subscriber does not fail the publisher
     NX_CHECK(all_sent);
 
     // The first retained sample reports the evicted prefix as a sequence gap.
@@ -580,9 +587,17 @@ void test_roundtrip() {
         }
     }
     NX_CHECK(got.has_value());
+    // @scenario logging/com-logger#A frame reaches a subscriber
     NX_CHECK(got->payload().payload_text() == "roundtrip 42");
     NX_CHECK(got->payload().app_id_text() == "TEST");
     NX_CHECK(got->payload().log_level == core::LogLevel::Info);
+    // @scenario logging/com-logger#Frame carries the metadata fields
+    NX_CHECK(got->payload().timestamp_ns != 0U);
+    NX_CHECK(got->payload().thread_id != 0U);
+    NX_CHECK(got->payload().pid == static_cast<std::uint32_t>(::getpid()));
+    NX_CHECK(got->payload().payload_size == 12U);
+    NX_CHECK(got->payload().dropped_counter == 0U);
+    NX_CHECK(got->payload().version == logging::LogFrame::format_version);
 }
 
 /// @brief Assert the batch boundary notifies once and a clean boundary stays quiet.
@@ -610,6 +625,7 @@ template <class Sink> void check_batch_notification(com::EventListener& listener
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
+    // @scenario logging/com-logger#Notifications coalesce per batch
     NX_CHECK(activations >= 1U);
     std::uint64_t quiet_activations = 0;
     const auto quiet =
@@ -712,6 +728,7 @@ void test_drop_semantics() {
     drain_thread.join();
 
     NX_CHECK(frames.size() == 8);
+    // @scenario logging/com-logger#Overflow is reported in the next frame
     NX_CHECK(frames[0].dropped_counter == 2);
     NX_CHECK(frames[1].dropped_counter == 0);
 
@@ -731,6 +748,7 @@ void test_zero_subscriber() {
     for (int i = 0; i < 100; ++i) {
         logger.info("no subscriber {}", i);
     }
+    // @scenario logging/com-logger#Publication works with zero subscribers
     NX_CHECK(logger.flush().has_value());
     NX_CHECK(logger.quiesce().has_value());
     NX_CHECK(logger.quiesce().has_value()); // idempotent
@@ -803,6 +821,180 @@ void test_throughput() {
     NX_CHECK(records_per_second > 0.0); // print-only correctness
 }
 
+void test_frame_payload_clipping() {
+    const std::string service = unique_service("Nexigen/Test/LogClip");
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(name.has_value());
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *name, logging::log_service_options());
+    NX_CHECK(subscriber.has_value());
+    if (!name.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    logging::ComLogger<128, 512> logger;
+    logging::ComLogDraft cfg;
+    cfg.service_name = service;
+    cfg.app_id = nexigen::core::AppId::from_literal("CLIP");
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+    const std::string long_message = std::string(250U, 'x') + "TAIL";
+    logger.info("{}", std::string_view(long_message));
+    NX_CHECK(logger.flush().has_value());
+    std::optional<com::Sample<logging::LogFrame, com::TransportHeader>> got;
+    for (int i = 0; i < 1000 && !got.has_value(); ++i) {
+        auto received = subscriber->receive();
+        NX_CHECK(received.has_value());
+        if (received.has_value() && received->has_value()) {
+            got = std::move(*received);
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    NX_CHECK(got.has_value());
+    if (got.has_value()) {
+        const auto& frame = got->payload();
+        // @scenario logging/com-logger#Payload capacity is bounded
+        NX_CHECK(frame.payload_size == sizeof(frame.payload));
+        NX_CHECK(frame.payload_text().size() == sizeof(frame.payload));
+        NX_CHECK(frame.payload_text().find("TAIL") == std::string_view::npos);
+    }
+    NX_CHECK(logger.quiesce().has_value());
+}
+
+struct DropScanProducer {
+    mutable std::atomic<int> scans{0};
+    logging::DroppedStats dropped() const noexcept {
+        scans.fetch_add(1, std::memory_order_relaxed);
+        return logging::DroppedStats{.buffer_full = 1U};
+    }
+};
+
+void test_com_sink_single_drop_scan_per_batch() {
+    using Producer = logging::detail::Producer<8, 128, 1>;
+    Producer feed;
+    NX_CHECK(feed.initialize().has_value());
+    feed.set_level(core::LogLevel::Info);
+    DropScanProducer scan_producer{};
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    logging::detail::ComSink<DropScanProducer>::Settings settings{};
+    fill_service_name(settings.service_name, settings.service_name_len,
+                      unique_service("Nexigen/Test/LogDropScan"));
+    settings.app_id[0] = 'S';
+    logging::detail::ComSink<DropScanProducer> sink(settings, &scan_producer, &*node);
+    NX_CHECK(sink.start().has_value());
+    for (int i = 0; i < 3; ++i) {
+        feed.emit(core::LogLevel::Info, "scan {}", i);
+    }
+    Producer::record_type rec{};
+    int handled = 0;
+    while (feed.pop(rec)) {
+        NX_CHECK(sink.on_event(rec).has_value());
+        ++handled;
+    }
+    NX_CHECK(handled == 3);
+    // @scenario logging/com-logger#One drop scan per batch
+    NX_CHECK(scan_producer.scans.load(std::memory_order_relaxed) == 1);
+    sink.on_batch_end();
+    feed.emit(core::LogLevel::Info, "next batch");
+    NX_CHECK(feed.pop(rec));
+    NX_CHECK(sink.on_event(rec).has_value());
+    NX_CHECK(scan_producer.scans.load(std::memory_order_relaxed) == 2);
+    sink.stop();
+}
+
+void test_com_logger_config_closure() {
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    const auto defaults = logging::ValidatedComLoggerConfig::Builder{}.build();
+    NX_CHECK(defaults.has_value());
+    if (defaults.has_value()) {
+        // @scenario logging/com-logger#Default capacity matches the shared shape
+        NX_CHECK(defaults->max_subscribers() ==
+                 static_cast<std::uint32_t>(logging::kLogServiceMaxSubscribers));
+        NX_CHECK(defaults->history_size() ==
+                 static_cast<std::uint32_t>(logging::kLogServiceHistoryDepth));
+        const logging::SpamProtectionConfig spam_defaults{};
+        // @scenario logging/com-logger#Default COM config uses the default anti-spam policy
+        NX_CHECK(defaults->policy().spam_protection().enable_repeat_suppression() ==
+                 spam_defaults.enable_repeat_suppression());
+        NX_CHECK(defaults->policy().spam_protection().repeat_suppression_window_ms() ==
+                 spam_defaults.repeat_suppression_window_ms());
+        NX_CHECK(defaults->policy().spam_protection().max_messages_per_sec_per_shard() ==
+                 spam_defaults.max_messages_per_sec_per_shard());
+        NX_CHECK(defaults->policy().spam_protection().bypass_min_level() ==
+                 spam_defaults.bypass_min_level());
+    }
+
+    logging::ComLogDraft invalid{};
+    invalid.service_name.clear();
+    std::string_view invalid_field{};
+    const auto invalid_result = invalid.build(&invalid_field);
+    logging::ComLogger<> never_started;
+    // @scenario logging/com-logger#Invalid config is rejected
+    NX_CHECK(!invalid_result.has_value());
+    if (!invalid_result.has_value()) {
+        NX_CHECK(invalid_result.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!never_started.writer_started());
+
+    logging::ComLogDraft rich{};
+    rich.service_name = unique_service("Nexigen/Test/LogConfigSpec");
+    rich.app_id = nexigen::core::AppId::from_literal("CNFG");
+    rich.policy.initial_level = core::LogLevel::Warning;
+    rich.policy.worker_poll_interval_us = 4321U;
+    rich.policy.spam_protection.enable_repeat_suppression = true;
+    rich.policy.spam_protection.repeat_suppression_window_ms = 77U;
+    rich.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
+    rich.policy.spam_protection.bypass_min_level = core::LogLevel::Error;
+    rich.throttle = nexigen::test_support::throttle_config(true, 5ULL, 1000ULL);
+    NX_CHECK(rich.worker_thread.set_name("com-spec").has_value());
+    rich.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b101ULL));
+    NX_CHECK(
+        rich.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::RR, 12).has_value());
+    const auto validated = rich.build();
+    NX_CHECK(validated.has_value());
+    if (!validated.has_value()) {
+        return;
+    }
+    const std::string config_text = validated->to_string();
+    // @scenario logging/com-logger#Config round-trips and renders
+    NX_CHECK(config_text.find(rich.service_name) != std::string::npos);
+    NX_CHECK(config_text.find("worker_thread=ThreadSpec(") != std::string::npos);
+    NX_CHECK(config_text.find("worker_poll_interval_us=4321") != std::string::npos);
+    NX_CHECK(std::format("{}", *validated) == config_text);
+    // @scenario logging/com-logger#COM config diagnostics include anti-spam fields
+    NX_CHECK(config_text.find("enable_repeat_suppression=true") != std::string::npos);
+    NX_CHECK(config_text.find("repeat_suppression_window_ms=77") != std::string::npos);
+    NX_CHECK(config_text.find("max_messages_per_sec_per_shard=13") != std::string::npos);
+    NX_CHECK(config_text.find("bypass_min_level=error") != std::string::npos);
+    nlohmann::json document;
+    to_json(document, *validated);
+    const auto parsed = logging::ValidatedComLoggerConfig::from_json(document);
+    NX_CHECK(parsed.has_value());
+    if (parsed.has_value()) {
+        // @scenario logging/com-logger#COM config JSON round-trips the policy
+        NX_CHECK(parsed->policy().spam_protection().enable_repeat_suppression());
+        NX_CHECK(parsed->policy().spam_protection().repeat_suppression_window_ms() == 77U);
+        NX_CHECK(parsed->policy().spam_protection().max_messages_per_sec_per_shard() == 13U);
+        NX_CHECK(parsed->policy().spam_protection().bypass_min_level() == core::LogLevel::Error);
+        NX_CHECK(parsed->policy().initial_level() == core::LogLevel::Warning);
+        NX_CHECK(parsed->policy().worker_poll_interval_us() == 4321U);
+        NX_CHECK(parsed->service_name() == rich.service_name);
+        NX_CHECK(parsed->worker_thread() == rich.worker_thread);
+        NX_CHECK(parsed->max_subscribers() == rich.max_subscribers);
+        NX_CHECK(parsed->history_size() == rich.history_size);
+    }
+}
+
 } // namespace
 
 /// @brief Minimal meter fixture for the per-sink anti-spam test.
@@ -853,6 +1045,7 @@ void test_anti_spam_policy() {
     }
     logger.info("different frame");
     NX_CHECK(logger.quiesce().has_value());
+    // @scenario logging/com-logger#COM logger applies the configured policy
     NX_CHECK(meter.suppressed_repeat.value.load(std::memory_order_relaxed) == 9U);
 }
 
@@ -881,6 +1074,7 @@ void test_core_parity() {
     NX_CHECK(logger.flush_diagnostic().empty());
     NX_CHECK(logger.pending() == 0U);
     const std::string dump = logger.to_string();
+    // @scenario logging/com-logger#Logger renders its state
     NX_CHECK(dump.find("ComLogger(") == 0U);
     NX_CHECK(dump.find("message_capacity=128") != std::string::npos);
     NX_CHECK(dump.find("writer_started=") != std::string::npos);
@@ -1178,6 +1372,9 @@ int main() {
     run_suite("anti_spam", test_anti_spam_policy);
     run_suite("core_parity", test_core_parity);
     run_suite("throughput", test_throughput);
+    run_suite("frame_payload_clip", test_frame_payload_clipping);
+    run_suite("drop_scan_per_batch", test_com_sink_single_drop_scan_per_batch);
+    run_suite("config_closure", test_com_logger_config_closure);
     run_suite("settings_init", test_settings_initialize);
     run_suite("spool_tap_suspend", test_spool_tap_replay_and_suspend);
     run_suite("lifecycle_diag", test_lifecycle_and_shape_diagnostics);

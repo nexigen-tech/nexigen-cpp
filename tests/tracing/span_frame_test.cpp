@@ -6,11 +6,33 @@
 #include "tracing_test_support.hpp"
 #include "../support/tracing_config_drafts.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 
 namespace {
+
+std::filesystem::path span_frame_repo_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/span_frame.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/span_frame.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
+
+std::string read_span_frame_source(const char* relative) {
+    std::ifstream input{span_frame_repo_root() / relative, std::ios::binary};
+    return std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+}
 
 // Published FNV-1a 64 check vectors: the hash is part of the cross-process
 // wire contract, so a change here is a wire-format change.
@@ -24,6 +46,7 @@ void test_fnv1a() {
 
     // Independent evaluations of identical text agree (per-process stability).
     const std::string_view path = "/opt/nexigen/src/camera/isp.cpp";
+    // @scenario tracing/com-trace-sink#Independent producers agree on the hash
     NX_CHECK(fnv1a_64(path) == fnv1a_64(path));
     NX_CHECK(fnv1a_64(std::string_view{"CameraCapture"}) ==
              fnv1a_64(static_cast<const char*>("CameraCapture")));
@@ -39,6 +62,7 @@ void test_fnv1a() {
 void test_span_frame_layout() {
     using tracing::SpanFrame;
 
+    // @scenario tracing/com-trace-sink#Layout is pinned
     static_assert(sizeof(SpanFrame) == 384);
     static_assert(alignof(SpanFrame) == 64);
     static_assert(std::is_trivially_copyable_v<SpanFrame>);
@@ -64,6 +88,8 @@ void test_span_frame_layout() {
     static_assert(offsetof(SpanFrame, publish_ts_ns) == 344);
     static_assert(offsetof(SpanFrame, version) == 352);
     static_assert(offsetof(SpanFrame, reserved) == 354);
+    static_assert(sizeof(SpanFrame::app_id) == 16);
+    static_assert(sizeof(SpanFrame::reserved) == 30);
 
     SpanFrame frame{};
     NX_CHECK(frame.version == SpanFrame::format_version);
@@ -88,7 +114,7 @@ void test_span_frame_layout() {
     NX_CHECK(frame.name_view().size() == SpanFrame::name_capacity);
     frame.name[SpanFrame::name_capacity] = '\0';
 
-    // app_id is a NUL-trimmed 4-byte view.
+    // app_id is a NUL-trimmed 16-byte view.
     frame.app_id[0] = 'L';
     frame.app_id[1] = 'I';
     frame.app_id[2] = 'D';
@@ -98,7 +124,10 @@ void test_span_frame_layout() {
 
     SpanFrame full{};
     std::memcpy(full.app_id, "ABCDEFGHIJKLMNOP", 16U);
+    // @scenario tracing/com-trace-sink#Sixteen-byte identifier fits the reserved tail
     NX_CHECK(full.app_id_text() == "ABCDEFGHIJKLMNOP");
+    NX_CHECK(sizeof(full) == 384U);
+    NX_CHECK(sizeof(full.reserved) == 30U);
 }
 
 void test_span_frame_serialization() {
@@ -132,6 +161,9 @@ void test_span_frame_serialization() {
     frame.version = SpanFrame::format_version;
 
     const std::string text = frame.to_string();
+    // @scenario tracing/com-trace-sink#Frame diagnostics render and serialize
+    NX_CHECK(text.find("trace=0123456789abcdef") != std::string::npos);
+    NX_CHECK(text.find("span=fedcba9876543210") != std::string::npos);
     NX_CHECK(text.find("Inference") != std::string::npos);
     NX_CHECK(text.find("LIDR") != std::string::npos);
     NX_CHECK(text.find("seq=7") != std::string::npos);
@@ -182,6 +214,7 @@ void test_span_frame_serialization() {
         NX_CHECK(header_only.attributes[0].store("stale", 1));
         header_only.attribute_count = 1U;
         tracing::from_json(nlohmann::json{{"attribute_count", 2U}}, header_only);
+        // @scenario tracing/com-trace-sink#Missing attribute array preserves the declared count
         NX_CHECK(header_only.attribute_count == 2U);
         NX_CHECK(header_only.attributes[0].key_view().empty());
         NX_CHECK(header_only.attributes[0].type == tracing::SpanAttributeType::Int64);
@@ -223,6 +256,7 @@ void test_span_frame_serialization() {
              nlohmann::json{{"key", "camera"}, {"type", "String"}, {"value", "front"}}});
         SpanFrame parsed_bad{};
         tracing::from_json(with_bad, parsed_bad);
+        // @scenario tracing/com-trace-sink#Attribute array round-trips cleanly
         NX_CHECK(parsed_bad.attribute_count == 2U);
         NX_CHECK(parsed_bad.attributes[0].key_view() == "frame");
         NX_CHECK(parsed_bad.attributes[0].value.i64 == 9);
@@ -243,6 +277,7 @@ void test_trace_sink_config() {
 
     TraceSinkDraft invalid = config;
     invalid.service_name.clear();
+    // @scenario tracing/com-trace-sink#Invalid configuration is rejected
     NX_CHECK(!invalid.validate().has_value());
 
     invalid = config;
@@ -257,6 +292,24 @@ void test_trace_sink_config() {
     invalid.service_name = std::string(251U, 's'); // > 255 - len("Event")
     NX_CHECK(!invalid.validate().has_value());
 
+    const auto malformed = tracing::ValidatedComTraceSinkConfig::from_json(
+        nlohmann::json{{"service_name", "Nexigen/Test/TraceSinkConfig"},
+                       {"app_id", "bad id!"},
+                       {"subscriber_max_buffer_depth", 8U}});
+    NX_CHECK(!malformed.has_value());
+    if (!malformed.has_value()) {
+        NX_CHECK(malformed.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
+    const auto oversized = tracing::ValidatedComTraceSinkConfig::from_json(
+        nlohmann::json{{"service_name", "Nexigen/Test/TraceSinkConfig"},
+                       {"app_id", std::string(17U, 'A')},
+                       {"subscriber_max_buffer_depth", 8U}});
+    NX_CHECK(!oversized.has_value());
+    if (!oversized.has_value()) {
+        NX_CHECK(oversized.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
+
+    // @scenario tracing/com-trace-sink#Companion event name fits the transport
     config.service_name = std::string(250U, 's'); // 250 + "Event" == 255
     NX_CHECK(config.validate().has_value());
     config.service_name = "Nexigen/Test/TraceSinkConfig";
@@ -273,6 +326,7 @@ void test_trace_sink_config() {
     tracing::to_json(json, config);
     TraceSinkDraft parsed{};
     tracing::from_json(json, parsed);
+    // @scenario tracing/com-trace-sink#Configuration round-trips through JSON
     NX_CHECK(parsed.service_name == config.service_name);
     NX_CHECK(parsed.app_id == config.app_id);
     NX_CHECK(parsed.subscriber_max_buffer_depth == config.subscriber_max_buffer_depth);
@@ -284,6 +338,43 @@ void test_trace_sink_config() {
     NX_CHECK(untouched.app_id == before.app_id);
 }
 
+void test_core_only_trace_transport_boundary() {
+    const std::string cmake = read_span_frame_source("src/tracing/CMakeLists.txt");
+    // @scenario tracing/com-trace-sink#Core-only build has no COM dependency
+    NX_CHECK(!cmake.empty());
+    NX_CHECK(cmake.find("nexigen_tracing_com") == std::string::npos);
+    NX_CHECK(cmake.find("nexigen_com") == std::string::npos);
+    NX_CHECK(cmake.find("com_trace_sink.hpp") == std::string::npos);
+    NX_CHECK(cmake.find("console_trace_sink.hpp") != std::string::npos);
+    NX_CHECK(cmake.find("json_file_trace_sink.hpp") != std::string::npos);
+    NX_CHECK(cmake.find("chrome_trace_sink.hpp") != std::string::npos);
+    NX_CHECK(cmake.find("null_trace_sink.hpp") != std::string::npos);
+    NX_CHECK(cmake.find("composite_trace_sink.hpp") != std::string::npos);
+
+    const char* const core_headers[] = {
+        "include/nexigen/tracing/span_frame.hpp",
+        "include/nexigen/tracing/tracer.hpp",
+        "include/nexigen/tracing/tracer_provider.hpp",
+        "include/nexigen/tracing/scoped_span.hpp",
+        "include/nexigen/tracing/console_trace_sink.hpp",
+        "include/nexigen/tracing/json_file_trace_sink.hpp",
+        "include/nexigen/tracing/chrome_trace_sink.hpp",
+        "include/nexigen/tracing/null_trace_sink.hpp",
+        "include/nexigen/tracing/composite_trace_sink.hpp",
+    };
+    for (const char* header : core_headers) {
+        const std::string text = read_span_frame_source(header);
+        NX_CHECK(!text.empty());
+        NX_CHECK(text.find("nexigen/com/event/event.hpp") == std::string::npos);
+        NX_CHECK(text.find("nexigen/com/pubsub/node.hpp") == std::string::npos);
+        NX_CHECK(text.find("nexigen/com/pubsub/publisher.hpp") == std::string::npos);
+        NX_CHECK(text.find("nexigen/com/pubsub/subscriber.hpp") == std::string::npos);
+        NX_CHECK(text.find("nexigen/com/pubsub/transport_header.hpp") == std::string::npos);
+        NX_CHECK(text.find("nexigen/com/transport_backend.hpp") == std::string::npos);
+        NX_CHECK(text.find("com_trace_sink.hpp") == std::string::npos);
+    }
+}
+
 } // namespace
 
 void suite_span_frame() {
@@ -291,4 +382,5 @@ void suite_span_frame() {
     run_suite("span_frame", test_span_frame_layout);
     run_suite("span_frame_format", test_span_frame_serialization);
     run_suite("trace_sink_config", test_trace_sink_config);
+    run_suite("core_only_trace_transport_boundary", test_core_only_trace_transport_boundary);
 }

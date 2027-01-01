@@ -138,6 +138,7 @@ void test_stress_console() {
     alignas(64) static char cbuf[1 << 18];
     const std::size_t clen = read_all(out_pipe[0], cbuf, sizeof cbuf);
     ::close(out_pipe[0]);
+    // @scenario logging/console-logger#Multi-threaded console logging completes
     NX_CHECK(count_char(cbuf, clen, '\n') == static_cast<std::size_t>(k_threads * 16));
     std::printf("stress: console sink delivered %d lines from %d producers\n", k_threads * 16,
                 k_threads);

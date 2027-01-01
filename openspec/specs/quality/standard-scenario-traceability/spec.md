@@ -99,10 +99,11 @@ ambiguous or unresolved sources SHALL fail closed.
 
 After closure `quality/traceability-risk.tsv` SHALL record floor `100.0` for
 each of the 39 standard zero-floor capabilities with a current `N/N scenarios
-bound` reason, and `quality/ratchet.tsv` SHALL record raised global, module,
-tier and per-capability floors equal to truncated measured shares without
-lowering any floor; `tier:standard` and `tier:low` targets SHALL remain below
-100 % and the critical 100 % policy SHALL stay intact.
+bound` reason, and `quality/ratchet.tsv` SHALL record raised global, module and
+tier floors equal to truncated measured shares without lowering any floor.
+Incomplete `tier:standard` and `tier:low` targets SHALL stay below 100 %; a
+closed standard tier SHALL permit target `100.0`, and critical 100 % policy
+SHALL stay intact.
 
 #### Scenario: Standard capability floors and reasons are current
 
@@ -112,7 +113,7 @@ lowering any floor; `tier:standard` and `tier:low` targets SHALL remain below
 #### Scenario: Global, module and tier floors record closure
 
 - **WHEN** the `traceability.scenario` rows in `quality/ratchet.tsv` are inspected after archive
-- **THEN** the global, `tier:standard`, `tier:low` and affected module floors equal their truncated measured shares, standard/low targets stay below 100 %, and the critical floor/target/date remain `100.0 / 100.0 / 2027-12-31`
+- **THEN** the global, `tier:standard`, `tier:low` and affected module floors equal their truncated measured shares, incomplete standard and low targets stay below 100 %, a closed standard tier records target `100.0` under the residual rule, and the critical floor/target/date remain `100.0 / 100.0 / 2027-12-31`
 
 #### Scenario: No existing floor is lowered
 

@@ -1142,6 +1142,27 @@ void provider_null_meter_check() {
     std::destroy_at(provider);
 }
 
+void provider_recording_hot_path() {
+    const char* const producer_headers[] = {
+        "include/nexigen/tracing/scoped_span.hpp",
+        "include/nexigen/tracing/tracer.hpp",
+        "include/nexigen/tracing/tracer_provider.hpp",
+        "include/nexigen/tracing/detail/tracer_provider_impl.hpp",
+    };
+    // @scenario tracing/com-trace-sink#Recording hot path is unchanged
+    for (const char* header_path : producer_headers) {
+        const std::string source = read_tracing_source(header_path);
+        NX_CHECK(!source.empty());
+        NX_CHECK(source.find("SpanFrame") == std::string::npos);
+        NX_CHECK(source.find("ComTraceSink") == std::string::npos);
+        NX_CHECK(source.find("hash_location") == std::string::npos);
+        NX_CHECK(source.find("send_copy") == std::string::npos);
+        NX_CHECK(source.find("notifier_") == std::string::npos);
+    }
+    const std::string scoped_span = read_tracing_source("include/nexigen/tracing/scoped_span.hpp");
+    NX_CHECK(scoped_span.find("on_event") == std::string::npos);
+}
+
 void provider_complexity_check() {
     const std::string header = read_tracing_source("include/nexigen/tracing/tracer.hpp");
     NX_CHECK(!header.empty());
@@ -1326,6 +1347,7 @@ void test_provider() {
     test_provider_diagnostics();
     test_provider_binding_mode();
     provider_validated_config();
+    provider_recording_hot_path();
     provider_complexity_check();
 }
 

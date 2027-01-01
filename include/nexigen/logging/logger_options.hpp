@@ -10,7 +10,7 @@
 //
 // Hot-path impact: zero. `LoggerOptions` is read once at `initialize()`;
 // thereafter producers consult the relaxed atomic level/spam config
-// published by `set_log_level()` / `set_spam_protection_config()`.
+// published by `set_level()` / `set_spam_protection_config()`.
 #pragma once
 
 #include <cstddef>

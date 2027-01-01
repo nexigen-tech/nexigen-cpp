@@ -257,6 +257,7 @@ void test_latency() {
         (bench.dropped().buffer_full - drops0);
 
     // @scenario core/thread-management#Hot paths remain unchanged
+    // @scenario logging/com-logger#Producer path stays allocation-free
     // Zero-allocation across every measured traffic window.
     NX_CHECK(g_alloc_used == arena_before);
     NX_CHECK(heap_in_use() == heap_before);

@@ -220,6 +220,25 @@ void test_metric_daemon_validated_loading() {
     const auto validated = metrics::make_validated_metric_daemon_config(raw);
     NX_CHECK(validated.has_value());
     if (validated) {
+        const std::string rendered = validated->to_string();
+        // @scenario metrics/metrics-daemon#Config renders its state
+        NX_CHECK(rendered.find("Nexigen/Test/MetricsdValidated") != std::string::npos);
+        NX_CHECK(rendered.find("/tmp/nexigen_metricsd_validated") != std::string::npos);
+        NX_CHECK(metrics::to_string(*validated) == rendered);
+        NX_CHECK(std::format("{}", *validated) == rendered);
+        nlohmann::json encoded;
+        metrics::to_json(encoded, *validated);
+        const auto round_trip = metrics::ValidatedMetricDaemonConfig::from_json(encoded);
+        // @scenario metrics/metrics-daemon#Config serialization round-trip
+        NX_CHECK(round_trip.has_value());
+        if (round_trip.has_value()) {
+            NX_CHECK(round_trip->service_name() == validated->service_name());
+            NX_CHECK(round_trip->storage_directory() == validated->storage_directory());
+            NX_CHECK(round_trip->max_storage_mb() == validated->max_storage_mb());
+            NX_CHECK(round_trip->batch_flush_interval_ms() == validated->batch_flush_interval_ms());
+            NX_CHECK(round_trip->max_metrics() == validated->max_metrics());
+            NX_CHECK(round_trip->bg_cpu_affinity() == validated->bg_cpu_affinity());
+        }
         NX_CHECK(validated->service_name() == "Nexigen/Test/MetricsdValidated");
         NX_CHECK(validated->storage_directory() == "/tmp/nexigen_metricsd_validated");
         NX_CHECK(validated->max_storage_mb() == 16U);

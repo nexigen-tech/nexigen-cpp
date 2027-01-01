@@ -455,6 +455,7 @@ void test_event_failure_reporting() {
     prod.emit(LogLevel::Info, "success after failure");
     const core::Status first = worker.flush();
     // @scenario logging/multi-producer#Sink event failure is surfaced by the next flush
+    // @scenario logging/com-logger#Publish failure is reported by the next flush
     NX_CHECK(!first.has_value());
     NX_CHECK(first.error() == core::ErrorCode::SystemError);
     // @scenario logging/multi-producer#Failure report is cleared and draining continues

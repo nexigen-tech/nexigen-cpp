@@ -41,6 +41,7 @@ void test_history_append_and_rotation() {
 
     metrics::MetricFrame frame = make_counter("LIDR", "hist_metric", 11);
     const std::string line = metrics::detail::build_history_line(&frame, 1);
+    // @scenario metrics/metrics-daemon#Window is appended as JSON
     NX_CHECK(line.find("hist_metric") != std::string::npos);
     NX_CHECK(line.find("\"record_count\":1") != std::string::npos);
 
@@ -116,9 +117,33 @@ void test_history_new_metric_fields() {
     NX_CHECK(kept[0].gap_start_ns == decoded[0].gap_start_ns);
 }
 
+void test_history_flush_shutdown() {
+    char path[] = "/tmp/nexigen_metrics_history_flush_XXXXXX";
+    const int fd = ::mkstemp(path);
+    NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        return;
+    }
+    ::close(fd);
+    metrics::MetricFrame frame = make_counter("LIDR", "flush_metric", 3);
+    const std::string line = metrics::detail::build_history_line(&frame, 1) + "\n";
+    metrics::detail::HistoryWriter writer{path, 1U << 20};
+    NX_CHECK(writer.open());
+    NX_CHECK(writer.append(line));
+    writer.flush();
+    std::ifstream file(path);
+    const std::string content((std::istreambuf_iterator<char>(file)),
+                              std::istreambuf_iterator<char>());
+    // @scenario metrics/metrics-daemon#Shutdown flushes history
+    NX_CHECK(content.find("flush_metric") != std::string::npos);
+    writer.close();
+    ::unlink(path);
+}
+
 void test_daemon_components() {
     test_history_append_and_rotation();
     test_history_new_metric_fields();
+    test_history_flush_shutdown();
 }
 
 } // namespace

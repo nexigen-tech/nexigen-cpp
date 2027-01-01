@@ -769,12 +769,29 @@ class StandardScenarioTraceabilityTest(unittest.TestCase):
             self.assertIn("standard zero-floor closure (adr 0142)",
                           reason.lower(), capability)
 
+    def standard_closed(self, known, risks, rows, bounds, totals) -> bool:
+        standard_total = totals.get("tier:standard", 0)
+        if standard_total <= 0 or bounds.get("tier:standard", 0) != standard_total:
+            return False
+        counts: dict[str, int] = {}
+        for row in rows:
+            counts[row[0]] = counts.get(row[0], 0) + 1
+        standard_caps = [
+            capability for capability in known
+            if risks.get(capability, ("standard", 0.0, 0.0, ""))[0] == "standard"
+        ]
+        return bool(standard_caps) and all(
+            risks[capability][2] == 100.0
+            and counts.get(capability, 0) == len(known[capability])
+            for capability in standard_caps)
+
     # @scenario quality/standard-scenario-traceability#Global, module and tier floors record closure
     def test_global_module_and_tier_floors_record_closure(self) -> None:
-        _known, _risks, rows, bounds, totals, total_scenarios = self.measured_shares()
+        known, risks, rows, bounds, totals, total_scenarios = self.measured_shares()
+        closed = self.standard_closed(known, risks, rows, bounds, totals)
         ratchet = scenario_ratchet(REPO_ROOT)
         self.assertEqual(ratchet["-"][0], truncated_share(len(rows), total_scenarios))
-        for scope, (floor, target, _date) in ratchet.items():
+        for scope, (floor, target, date) in ratchet.items():
             if scope == "-":
                 bound, total = len(rows), total_scenarios
             elif scope.startswith("tier:"):
@@ -785,8 +802,14 @@ class StandardScenarioTraceabilityTest(unittest.TestCase):
                 bound, total = bounds.get(scope, 0), totals[scope]
             self.assertEqual(floor, truncated_share(bound, total), scope)
             if scope == "tier:critical":
-                self.assertEqual((floor, target, _date), (100.0, 100.0, "2027-12-31"))
-            elif scope in ("tier:standard", "tier:low"):
+                self.assertEqual((floor, target, date), (100.0, 100.0, "2027-12-31"))
+            elif scope == "tier:standard":
+                self.assertEqual(target, floor, scope)
+                if closed:
+                    self.assertEqual((floor, target, date), (100.0, 100.0, "-"))
+                else:
+                    self.assertLess(target, 100.0, scope)
+            elif scope == "tier:low":
                 self.assertLess(target, 100.0, scope)
                 self.assertEqual(target, floor, scope)
             else:
@@ -1067,16 +1090,41 @@ class StandardScenarioTraceabilityTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0,
                              f"{command}: {result.stdout}{result.stderr}")
 
+    def test_closed_standard_policy_fixtures(self) -> None:
+        fixture = self.fixture(
+            risk=RISK_HEADER +
+            "core/result\tstandard\t100.0\tfixture fully bound reason\n")
+        fixture.ratchet([
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:standard\t100.0\t100.0\t-\t-",
+        ])
+        generated = run_gate(GEN_MAP, fixture.root)
+        self.assertEqual(generated.returncode, 0, generated.stdout + generated.stderr)
+        accepted = run_gate(GEN_MAP, fixture.root, "--check")
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        fixture.write("tests/core/core_test.cpp", "void test() {}\n")
+        rejected = run_gate(GEN_MAP, fixture.root, "--check")
+        self.assertNotEqual(rejected.returncode, 0,
+                            rejected.stdout + rejected.stderr)
+        self.assertIn("tier:standard target must be below 100.00%",
+                      rejected.stdout)
+        self.assertIn("standard tier is not closed", rejected.stdout)
+
     # @scenario quality/definition-of-done#Standard zero-bound closure remains bound
     def test_definition_of_done_standard_zero_bound_closure_remains_bound(self) -> None:
         self.assert_closure_state()
-        _known, _risks, rows, bounds, totals, total_scenarios = self.measured_shares()
+        known, risks, rows, bounds, totals, total_scenarios = self.measured_shares()
+        closed = self.standard_closed(known, risks, rows, bounds, totals)
         ratchet = scenario_ratchet(REPO_ROOT)
         self.assertEqual(ratchet["-"][0], truncated_share(len(rows), total_scenarios))
         self.assertEqual(ratchet["tier:standard"][0],
                          truncated_share(bounds.get("tier:standard", 0),
                                          totals["tier:standard"]))
-        self.assertLess(ratchet["tier:standard"][1], 100.0)
+        if closed:
+            self.assertEqual(ratchet["tier:standard"],
+                             (100.0, 100.0, "-"))
+        else:
+            self.assertLess(ratchet["tier:standard"][1], 100.0)
         dod_specs = [
             REPO_ROOT / "openspec/specs" / DOD_CAPABILITY / "spec.md",
             REPO_ROOT / "openspec/changes/close-standard-scenario-traceability/specs"

@@ -1,9 +1,11 @@
 // nexigen::app policy tests for the COM-gated ComPolicy.
 
 #include "app_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -15,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/detail/com_policy_impl.hpp>
+#include <nexigen/app/detail/policies_impl.hpp>
 #include <nexigen/app/policies/com_policy.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
@@ -65,6 +68,7 @@ void test_effective_id() {
 void test_iceoryx2_diagnostics() {
     Policy policy;
     const std::string text = policy.to_string();
+    // @scenario app/policies#COM policy diagnostics include the tag
     NX_CHECK(text == "ComPolicy(app_id=PALT)");
     NX_CHECK(std::format("{}", policy) == text);
     nlohmann::json json = policy;
@@ -253,6 +257,7 @@ void test_iceoryx2_policy_rejects_excess_capacity() {
     settings = settings.with_options(settings.options().with_spsc_ring_buffer_capacity(1U << 20U));
     std::optional<Policy::Logger> logger;
     const core::Status status = Policy::emplace_logger(logger, settings, policy_identity());
+    // @scenario app/policies#COM policy rejects excess capacities
     NX_CHECK(!status.has_value());
     if (!status.has_value()) {
         NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
@@ -819,6 +824,66 @@ void test_iceoryx2_anti_spam_policy() {
     NX_CHECK(frames == 1U);
 }
 
+void test_policy_logger_meter_binding() {
+    metrics::NullMetricSink null_sink{};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, null_sink};
+    auto null_meter = provider.get_meter("logging-null", "1");
+    auto console_meter = provider.get_meter("logging-console", "1");
+    auto file_meter = provider.get_meter("logging-file", "1");
+    auto com_meter = provider.get_meter("logging-com", "1");
+    NX_CHECK(null_meter.has_value() && console_meter.has_value() && file_meter.has_value() &&
+             com_meter.has_value());
+    if (!null_meter.has_value() || !console_meter.has_value() || !file_meter.has_value() ||
+        !com_meter.has_value()) {
+        return;
+    }
+
+    std::optional<app::policies::NullPolicy::Logger> null_logger;
+    NX_CHECK(app::policies::NullPolicy::emplace_logger(null_logger, logging::Settings{},
+                                                       policy_identity())
+                 .has_value());
+    NX_CHECK(null_logger.has_value());
+    if (null_logger.has_value()) {
+        NX_CHECK(null_logger->bind_meter(*null_meter).has_value());
+    }
+
+    std::optional<app::policies::ConsolePolicy::Logger> console_logger;
+    NX_CHECK(app::policies::ConsolePolicy::emplace_logger(console_logger, logging::Settings{},
+                                                          policy_identity())
+                 .has_value());
+    NX_CHECK(console_logger.has_value());
+    if (console_logger.has_value()) {
+        // @scenario app/policies#Logger policy binds the infrastructure meter
+        NX_CHECK(console_logger->bind_meter(*console_meter).has_value());
+        static_cast<void>(console_logger->quiesce());
+    }
+
+    const std::string root = unique_path("app-policy-meter");
+    logging::Settings file_settings{};
+    file_settings =
+        file_settings.with_sinks(file_settings.sinks().with_file(logging::FileSinkSettings{root}));
+    std::optional<app::policies::FilePolicy::Logger> file_logger;
+    NX_CHECK(
+        app::policies::FilePolicy::emplace_logger(file_logger, file_settings, policy_identity())
+            .has_value());
+    NX_CHECK(file_logger.has_value());
+    if (file_logger.has_value()) {
+        NX_CHECK(file_logger->bind_meter(*file_meter).has_value());
+        static_cast<void>(file_logger->quiesce());
+    }
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+
+    std::optional<Policy::Logger> com_logger;
+    NX_CHECK(
+        Policy::emplace_logger(com_logger, logging::Settings{}, policy_identity()).has_value());
+    NX_CHECK(com_logger.has_value());
+    if (com_logger.has_value()) {
+        NX_CHECK(com_logger->bind_meter(*com_meter).has_value());
+        static_cast<void>(com_logger->quiesce());
+    }
+}
+
 int main() {
     run_suite("iceoryx2_policy_effective_id", test_effective_id);
     run_suite("iceoryx2_policy_diagnostics", test_iceoryx2_diagnostics);
@@ -827,6 +892,7 @@ int main() {
     run_suite("iceoryx2_policy_metric_frame", test_iceoryx2_metric_frame);
     run_suite("iceoryx2_policy_trace_frame", test_iceoryx2_trace_frame);
     run_suite("iceoryx2_policy_capacity", test_iceoryx2_policy_rejects_excess_capacity);
+    run_suite("policy_logger_meter_binding", test_policy_logger_meter_binding);
     run_suite("iceoryx2_nested_sink_settings", test_iceoryx2_nested_sink_settings);
     run_suite("iceoryx2_run_scoped_names", test_iceoryx2_run_scoped_service_names);
     run_suite("iceoryx2_policy_anti_spam", test_iceoryx2_anti_spam_policy);

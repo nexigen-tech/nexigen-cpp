@@ -8,6 +8,10 @@
 #include <cmath>
 #include <concepts>
 #include <csignal>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <sys/wait.h>
 
 #include <nexigen/metrics/metric_daemon_config.hpp>
@@ -24,10 +28,12 @@ void test_serialization_format(const metrics::MetricIdentity& identity,
                                const metrics::StatisticsSnapshot& statistics,
                                const metrics::HistogramSnapshot& histogram) {
     // Member/free agreement and std::format equality for every type.
+    // @scenario metrics/policy-enums#Member and free functions agree
     NX_CHECK(metrics::to_string(identity) == identity.to_string());
     NX_CHECK(metrics::to_string(scalar) == scalar.to_string());
     NX_CHECK(metrics::to_string(statistics) == statistics.to_string());
     NX_CHECK(metrics::to_string(histogram) == histogram.to_string());
+    // @scenario metrics/policy-enums#Class instances format as their diagnostic string
     NX_CHECK(std::format("{}", identity) == identity.to_string());
     NX_CHECK(std::format("{}", scalar) == scalar.to_string());
     NX_CHECK(std::format("{}", statistics) == statistics.to_string());
@@ -248,6 +254,7 @@ void test_serialization() {
     test_serialization_event(record, identity);
 
     // Factory-only types are not deserializable (compile-time absence).
+    // @scenario metrics/policy-enums#Factory-only types are not deserializable
     static_assert(!DeserializableFromJson<metrics::Counter<ST, Readable, Cumulative>>);
     static_assert(!DeserializableFromJson<metrics::Gauge<std::int64_t, ST, Readable, Cumulative>>);
     static_assert(
@@ -501,6 +508,7 @@ void test_typed_accessors() {
     metrics::MetricRecord record{};
     record.kind = metrics::MetricKind::Counter;
     record.scalar.counter = 11;
+    // @scenario metrics/snapshot-format#Typed accessors match the kind
     NX_CHECK(record.scalar_value().counter == 11U);
     NX_CHECK(std::get<std::uint64_t>(record.value()) == 11U); // NX_ALLOW_VALUE
 
@@ -593,6 +601,7 @@ void test_typed_accessors() {
     metrics::MetricRecord uniform{};
     uniform.kind = metrics::MetricKind::Counter;
     uniform.scalar.counter = 3;
+    // @scenario metrics/snapshot-format#value() returns the active member
     NX_CHECK(std::holds_alternative<std::uint64_t>(uniform.value())); // NX_ALLOW_VALUE
     uniform.kind = metrics::MetricKind::Gauge;
     uniform.scalar.is_double = false;
@@ -617,7 +626,9 @@ void test_metric_value() {
         const nlohmann::json before = value;
         metrics::MetricValue after{};
         metrics::from_json(before, after);
+        // @scenario metrics/snapshot-format#MetricValue round-trips
         NX_CHECK(before == nlohmann::json(after));
+        // @scenario metrics/snapshot-format#MetricValue diagnostics render
         NX_CHECK(!value.to_string().empty());
         NX_CHECK(metrics::to_string(value) == value.to_string());
         NX_CHECK(std::format("{}", value) == value.to_string());
@@ -679,6 +690,7 @@ void test_snapshot_serialization_full() {
         metrics::to_json(json, identity);
         metrics::MetricIdentity back{};
         metrics::from_json(json, back);
+        // @scenario metrics/policy-enums#Value-type JSON round-trips
         NX_CHECK(std::string_view(back.meter_name) == "meter");
         NX_CHECK(std::string_view(back.unit) == "ns");
         NX_CHECK(identity.to_string().find("meter") != std::string::npos);
@@ -805,6 +817,7 @@ void test_snapshot_serialization_full() {
         metrics::MetricProviderDraft legacy_back{};
         metrics::from_json(legacy, legacy_back);
         NX_CHECK(legacy_back.capacity.max_counters == 12U);
+        // @scenario metrics/snapshot-format#Legacy core_mask is ignored
         NX_CHECK(legacy_back.background_cpus.empty()); // legacy placement ignored
     }
     // Hostile shapes leave targets untouched.
@@ -825,6 +838,7 @@ void test_snapshot_serialization_full() {
         metrics::from_json(
             nlohmann::json{{"meter_name", 1}, {"meter_version", "v"}, {"metric_name", "m"}},
             identity_keep);
+        // @scenario metrics/policy-enums#Malformed JSON never aborts
         NX_CHECK(std::string_view(identity_keep.meter_name) == "keep");
         metrics::ScalarValue scalar_keep{};
         scalar_keep.counter = 3;
@@ -1075,6 +1089,135 @@ void test_labelled_gap_and_last_value_serialization() {
     NX_CHECK(hostile_statistics.count == statistics.count);
 }
 
+void test_snapshot_format_spec_closure() {
+    const std::filesystem::path repo_root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const auto read_repo_file = [&](const char* relative) {
+        std::ifstream input{repo_root / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+    };
+
+    // Identity names are bounded to max_name_length bytes; longer names leave
+    // the destination untouched.
+    metrics::MetricIdentity identity{};
+    const std::string max_name(metrics::max_name_length, 'a');
+    metrics::from_json(nlohmann::json{{"metric_name", max_name}}, identity);
+    // @scenario metrics/snapshot-format#MetricIdentity names are bounded
+    NX_CHECK(metrics::detail::view_name(identity.metric_name) == max_name);
+    const std::string too_long(metrics::max_name_length + 1U, 'b');
+    metrics::from_json(nlohmann::json{{"metric_name", too_long}}, identity);
+    NX_CHECK(metrics::detail::view_name(identity.metric_name) == max_name);
+
+    // Signed and unsigned positive counter inputs both land as the magnitude.
+    metrics::ScalarValue scalar{};
+    metrics::from_json(nlohmann::json{{"counter", 5}}, scalar);
+    // @scenario metrics/snapshot-format#Scalar counter accepts signed and unsigned inputs
+    NX_CHECK(scalar.counter == 5U);
+    metrics::from_json(nlohmann::json{{"counter", nlohmann::json(6U)}}, scalar);
+    NX_CHECK(scalar.counter == 6U);
+
+    // Bucket arrays stop at bucket_count.
+    metrics::HistogramSnapshot histogram{};
+    histogram.bucket_count = 2U;
+    histogram.buckets_lower[2] = 99.0;
+    metrics::from_json(
+        nlohmann::json{{"bucket_count", 2U}, {"buckets_lower", {1.0, 2.0, 3.0, 4.0}}}, histogram);
+    // @scenario metrics/snapshot-format#Histogram bucket arrays are capped
+    NX_CHECK(histogram.buckets_lower[0] == 1.0);
+    NX_CHECK(histogram.buckets_lower[1] == 2.0);
+    NX_CHECK(histogram.buckets_lower[2] == 99.0);
+
+    // p99.9 maps to p999.
+    metrics::HistogramSnapshot p999{};
+    metrics::from_json(nlohmann::json{{"p99.9", 8.5}}, p999);
+    // @scenario metrics/snapshot-format#p99.9 field maps to `p999`
+    NX_CHECK(p999.p999 == 8.5);
+
+    // Configured/effective scales survive JSON and diagnostics render both.
+    metrics::HistogramSnapshot scaled{};
+    scaled.configured_scale = 10;
+    scaled.effective_scale = 7;
+    const nlohmann::json scale_json = scaled;
+    metrics::HistogramSnapshot scale_back{};
+    metrics::from_json(scale_json, scale_back);
+    // @scenario metrics/snapshot-format#Scale fields survive JSON
+    NX_CHECK(scale_back.configured_scale == 10);
+    NX_CHECK(scale_back.effective_scale == 7);
+    const std::string scale_text = scale_back.to_string();
+    // @scenario metrics/snapshot-format#Diagnostics render both scales
+    NX_CHECK(scale_text.find("configured_scale=10") != std::string::npos);
+    NX_CHECK(scale_text.find("scale=7") != std::string::npos);
+    NX_CHECK(metrics::to_string(scale_back) == scale_text);
+    NX_CHECK(std::format("{}", scale_back) == scale_text);
+
+    // Counter records parse only scalar and ignore a sibling histogram object.
+    metrics::MetricRecord counter_record{};
+    counter_record.kind = metrics::MetricKind::Counter;
+    metrics::from_json(nlohmann::json{{"kind", "Counter"},
+                                      {"scalar", {{"counter", 11}}},
+                                      {"histogram", {{"count", 99}}}},
+                       counter_record);
+    // @scenario metrics/snapshot-format#Counter record ignores non-scalar payload fields
+    NX_CHECK(counter_record.kind == metrics::MetricKind::Counter);
+    NX_CHECK(counter_record.scalar.counter == 11U);
+
+    // Unknown kind leaves the destination payload untouched.
+    metrics::MetricRecord unknown_kind{};
+    unknown_kind.kind = metrics::MetricKind::Counter;
+    unknown_kind.scalar.counter = 42U;
+    metrics::from_json(nlohmann::json{{"kind", "NotAKind"}, {"scalar", {{"counter", 99}}}},
+                       unknown_kind);
+    // @scenario metrics/snapshot-format#Unknown kind leaves payload untouched
+    NX_CHECK(unknown_kind.kind == metrics::MetricKind::Counter);
+    NX_CHECK(unknown_kind.scalar.counter == 42U);
+
+    // Batch arrays shorter than the claimed count and null destinations.
+    metrics::MetricRecord batch_records[4]{};
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = batch_records;
+    batch.record_capacity = 4U;
+    metrics::from_json(
+        nlohmann::json{{"record_count", 5U},
+                       {"records", nlohmann::json::array({nlohmann::json{{"kind", "Counter"}},
+                                                          nlohmann::json{{"kind", "Counter"}},
+                                                          nlohmann::json{{"kind", "Counter"}}})}},
+        batch);
+    // @scenario metrics/snapshot-format#Records array shorter than claimed count
+    NX_CHECK(batch.record_count == 3U);
+    metrics::MetricBatchSnapshot null_records{};
+    null_records.records = nullptr;
+    null_records.record_count = 2U;
+    metrics::from_json(
+        nlohmann::json{{"records", nlohmann::json::array({nlohmann::json{{"kind", "Counter"}},
+                                                          nlohmann::json{{"kind", "Counter"}}})}},
+        null_records);
+    // @scenario metrics/snapshot-format#Null records pointer skips array parsing
+    NX_CHECK(null_records.record_count == 2U);
+
+    // Exception-free parsing/linkage is pinned by the build flags and the
+    // noexcept declarations exercised above.
+    // @scenario metrics/snapshot-format#Parsing runs under `-fno-exceptions`
+    NX_CHECK(noexcept(metrics::from_json(nlohmann::json{}, identity)));
+
+    const std::string metric_snapshot =
+        read_repo_file("include/nexigen/metrics/metric_snapshot.hpp");
+    const std::string metric_provider =
+        read_repo_file("include/nexigen/metrics/metric_provider.hpp");
+    // @scenario metrics/snapshot-format#Metric recording and harvest hot paths remain unchanged
+    NX_CHECK(metric_snapshot.find("snapshot_format") == std::string::npos);
+    NX_CHECK(metric_snapshot.find("nlohmann/json.hpp") == std::string::npos);
+    NX_CHECK(metric_provider.find("snapshot_format") == std::string::npos);
+    NX_CHECK(metric_provider.find("nlohmann/json.hpp") == std::string::npos);
+
+    const std::string command = "cd \"" + repo_root.string() +
+                                "\" && python3 cmake/check_complexity.py --threshold 15 "
+                                "src/metrics/snapshot_format.cpp >/dev/null 2>&1";
+    const int complexity_status = std::system(command.c_str());
+    // @scenario metrics/snapshot-format#Post-refactor lizard report
+    NX_CHECK(complexity_status == 0 ||
+             (WIFEXITED(complexity_status) && WEXITSTATUS(complexity_status) == 77));
+}
+
 void test_unit_roundtrip_contract() {
     metrics::MetricIdentity with_unit{};
     std::snprintf(with_unit.meter_name, sizeof(with_unit.meter_name), "engine");
@@ -1101,11 +1244,169 @@ void test_unit_roundtrip_contract() {
     NX_CHECK(metrics::detail::view_name(empty_back.identity.unit).empty());
 }
 
+void test_metrics_settings_spec_closure() {
+    char path[256];
+    std::snprintf(path, sizeof path, "/tmp/opencode/metrics-settings-closure-%d.json", ::getpid());
+    auto write = [](const char* target, std::string_view text) {
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
+        file << text;
+        NX_CHECK(file.good());
+    };
+
+    write(path, R"({"collect_interval_ns":123,"max_meters":1,"max_counters":2,)"
+                R"("max_gauges":3,"max_statistics":4,"max_explicit_histograms":5,)"
+                R"("max_exponential_histograms":6})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(status.has_value());
+        // @scenario metrics/metrics-settings#Caller supplies the path
+        NX_CHECK(settings.loaded());
+        // @scenario metrics/metrics-settings#Metrics fields load from the local file
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{123});
+        NX_CHECK(settings.options().capacity().max_meters() == 1U);
+        NX_CHECK(settings.options().capacity().max_counters() == 2U);
+        NX_CHECK(settings.options().capacity().max_gauges() == 3U);
+        NX_CHECK(settings.options().capacity().max_statistics() == 4U);
+        NX_CHECK(settings.options().capacity().max_explicit_histograms() == 5U);
+        NX_CHECK(settings.options().capacity().max_exponential_histograms() == 6U);
+    }
+
+    write(path, "{}");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario metrics/metrics-settings#Defaults survive an absent file
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(settings.options().capacity().max_meters() == 16U);
+        NX_CHECK(settings.options().capacity().max_counters() == 64U);
+        NX_CHECK(settings.options().capacity().max_gauges() == 64U);
+        NX_CHECK(settings.options().capacity().max_statistics() == 32U);
+        NX_CHECK(settings.options().capacity().max_explicit_histograms() == 16U);
+        NX_CHECK(settings.options().capacity().max_exponential_histograms() == 8U);
+    }
+
+    NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "50000000", 1) == 0);
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{}, settings).has_value());
+        // @scenario metrics/metrics-settings#Interval override parses nanoseconds
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{50'000'000});
+    }
+    NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "0", 1) == 0);
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{}, settings).has_value());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+    }
+    NX_CHECK(::unsetenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS") == 0);
+
+    write(path, "{");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        // @scenario metrics/metrics-settings#Malformed metrics JSON keeps defaults
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics().back().source == core::SettingsSource::Local);
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(settings.options().capacity().max_meters() == 16U);
+    }
+
+    write(path, R"({"max_meters":4294967296,"max_counters":12})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        // @scenario metrics/metrics-settings#Out-of-range value is rejected
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics()[0].field == "max_meters");
+        NX_CHECK(settings.options().capacity().max_meters() == 16U);
+        NX_CHECK(settings.options().capacity().max_counters() == 12U);
+    }
+
+    // Missing source is not a failure and environment overrides still apply.
+    metrics::Settings missing{};
+    NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "77", 1) == 0);
+    const auto missing_status = load_metrics_settings(
+        core::SettingsPath{"/tmp/opencode/metrics-missing-source.json"}, missing);
+    NX_CHECK(::unsetenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS") == 0);
+    // @scenario metrics/metrics-settings#Missing source is not a failure
+    NX_CHECK(missing_status.has_value());
+    NX_CHECK(!missing.loaded());
+    NX_CHECK(missing.diagnostics().empty());
+    NX_CHECK(missing.options().collect_interval() == std::chrono::nanoseconds{77});
+
+    {
+        metrics::Settings empty{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{}, empty).has_value());
+        // @scenario metrics/metrics-settings#Empty path yields defaults
+        NX_CHECK(!empty.loaded());
+        NX_CHECK(empty.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(empty.options().capacity().max_counters() == 64U);
+    }
+
+    write(path, R"({"collect_interval_ns":1})");
+    NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "50000000", 1) == 0);
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario metrics/metrics-settings#Environment overrides the file
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{50'000'000});
+    }
+    NX_CHECK(::unsetenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS") == 0);
+
+    write(path, R"({"max_counters":12})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        // @scenario metrics/metrics-settings#Absent environment keeps the file value
+        NX_CHECK(settings.options().capacity().max_counters() == 12U);
+    }
+
+    // Provider initialized from loaded settings collects without allocation.
+    write(path, R"({"collect_interval_ns":0,"max_meters":2,"max_counters":8})");
+    metrics::Settings loaded{};
+    NX_CHECK(load_metrics_settings(core::SettingsPath{path}, loaded).has_value());
+    const auto validated = metrics::make_validated_metric_provider_config(loaded);
+    NX_CHECK(validated.has_value());
+    if (validated.has_value()) {
+        metrics::NullMetricSink sink{};
+        metrics::MetricProvider provider{*validated, sink};
+        const auto meter = provider.get_meter("closure", "1.0");
+        NX_CHECK(meter.has_value());
+        if (meter.has_value()) {
+            const auto counter = (*meter)->create_counter<ST, Readable, Cumulative>("ticks");
+            NX_CHECK(counter.has_value());
+            if (counter.has_value()) {
+                (*counter)->inc();
+                NX_CHECK(provider.collect_now().has_value());
+                const std::size_t arena_before = g_alloc_used;
+                const std::size_t heap_before = heap_in_use();
+                for (int i = 0; i < 32; ++i) {
+                    (*counter)->inc();
+                    static_cast<void>((*counter)->read());
+                    NX_CHECK(provider.collect_now().has_value());
+                }
+                // @scenario metrics/metrics-settings#Collection path is untouched
+                NX_CHECK(g_alloc_used == arena_before);
+                NX_CHECK(heap_in_use() == heap_before);
+            }
+        }
+    }
+
+    static_cast<void>(std::remove(path));
+}
+
 } // namespace
+void run_metrics_settings_spec_closure() {
+    run_suite("metrics_settings_closure", test_metrics_settings_spec_closure);
+}
 
 void suite_serialization() {
     run_suite("serialization", test_serialization);
     run_suite("labelled_gap_serialization", test_labelled_gap_and_last_value_serialization);
+    run_suite("snapshot_format_closure", test_snapshot_format_spec_closure);
 }
 
 void suite_serialization_wave3_contract() {

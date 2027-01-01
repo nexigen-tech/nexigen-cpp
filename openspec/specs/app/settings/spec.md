@@ -122,8 +122,9 @@ unset; an unset identifier SHALL mean the selected policy keeps its own fallback
 ### Requirement: Supervision settings are serializable
 
 `SupervisionSettings` SHALL provide member and free `to_string()`, a `std::formatter`
-specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`. A missing
-`supervision.json` file SHALL leave the settings unloaded with empty fields and no diagnostic.
+specialization, non-throwing ADL `to_json` and a non-throwing static `from_json` factory
+under `JSON_NOEXCEPTION=1`. A missing `supervision.json` file SHALL leave the settings
+unloaded with empty fields and no diagnostic.
 
 #### Scenario: Supervision settings render and serialize
 
@@ -137,8 +138,8 @@ specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTI
 
 #### Scenario: Hostile JSON leaves settings unchanged
 
-- **WHEN** `from_json` receives a non-object, wrong field types, or extra fields
-- **THEN** the target keeps its previous values, no exception escapes under `JSON_NOEXCEPTION=1`, and no field is corrupted
+- **WHEN** static `from_json` receives a non-object or wrong field types, or a document carrying extra fields
+- **THEN** invalid input fails atomically without escaping under `JSON_NOEXCEPTION=1`, unknown fields are ignored while every present valid known field parses, and no field is corrupted
 
 ### Requirement: Application settings carry the background core pool
 

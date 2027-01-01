@@ -36,6 +36,43 @@ void test_iceoryx2_metric_sink_config() {
     if (!cleared.has_value()) {
         NX_CHECK(cleared.error() == nexigen::core::ErrorCode::InvalidArgument);
     }
+
+    // Validated configuration serialization, diagnostics and invalid IDs.
+    metrics::ValidatedComMetricSinkConfig::Builder builder;
+    builder.set_app_id(nexigen::core::AppId::from_literal("LIDR"))
+        .set_service_name("Nexigen/Test/MetricSinkConfigSpec")
+        .set_subscriber_max_buffer_size(8U);
+    const auto validated = builder.build();
+    NX_CHECK(validated.has_value());
+    if (!validated.has_value()) {
+        return;
+    }
+    nlohmann::json encoded;
+    metrics::to_json(encoded, *validated);
+    const auto decoded = metrics::ValidatedComMetricSinkConfig::from_json(encoded);
+    NX_CHECK(decoded.has_value());
+    if (decoded.has_value()) {
+        // @scenario metrics/com-metric-sink#Config serialization round-trip
+        NX_CHECK(decoded->app_id().text() == "LIDR");
+        NX_CHECK(decoded->service_name() == "Nexigen/Test/MetricSinkConfigSpec");
+        NX_CHECK(decoded->subscriber_max_buffer_size() == 8U);
+    }
+    const std::string text = validated->to_string();
+    // @scenario metrics/com-metric-sink#Config diagnostics contract
+    NX_CHECK(!text.empty());
+    NX_CHECK(metrics::to_string(*validated) == text);
+    NX_CHECK(std::format("{}", *validated) == text);
+    // @scenario metrics/com-metric-sink#Invalid identifier is rejected
+    for (const char* invalid_id : {"", "bad id!", "ABCDEFGHIJKLMNOPQ"}) {
+        const auto rejected = metrics::ValidatedComMetricSinkConfig::from_json(
+            nlohmann::json{{"app_id", invalid_id},
+                           {"service_name", "Nexigen/Test/MetricSinkConfigSpec"},
+                           {"subscriber_max_buffer_size", 8U}});
+        NX_CHECK(!rejected.has_value());
+        if (!rejected.has_value()) {
+            NX_CHECK(rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+        }
+    }
 }
 
 } // namespace

@@ -1608,6 +1608,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_standard_scenario_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 
+    # Standard residual traceability closure and fail-closed fixtures
+    # (spec quality/standard-residual-traceability, ADR 0146).
+    add_test(NAME nexigen_standard_residual_traceability_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/standard_residual_traceability_test.py")
+    set_tests_properties(nexigen_standard_residual_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.
@@ -2696,6 +2704,10 @@ else()
     add_test(NAME nexigen_standard_scenario_traceability_test
         COMMAND sh -c "echo 'standard scenario traceability test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_standard_scenario_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_standard_residual_traceability_test
+        COMMAND sh -c "echo 'standard residual traceability test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_standard_residual_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")

@@ -38,8 +38,18 @@ EOF
 
 write_config "" "$DIR/store"
 expect_exit 1 --config "$DIR/config.json"
+# @scenario metrics/metrics-daemon#Invalid config is rejected
+if [ ! -s "$DIR/out" ] || [ -e "$DIR/store" ]; then
+    echo "invalid config did not fail before side effects" >&2
+    cat "$DIR/out" >&2
+    exit 1
+fi
 write_config "Nexigen/Test/MetricsdCli" ""
 expect_exit 1 --config "$DIR/config.json"
+if [ "$(cat "$DIR/out")" = "" ]; then
+    echo "non-absolute storage directory produced no error" >&2
+    exit 1
+fi
 write_config "Nexigen/Test/MetricsdCli" /proc/nexigen-metricsd
 expect_exit 1 --config "$DIR/config.json"
 

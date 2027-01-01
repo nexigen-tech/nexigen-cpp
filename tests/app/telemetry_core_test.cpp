@@ -264,6 +264,7 @@ void test_infrastructure_tick_allocation() {
     NX_CHECK(reason == app::StopReason::Requested);
 #ifndef NX_SANITIZER_BUILD
     // @scenario app/command-line#Tick path is unaffected
+    // @scenario app/settings#Tick path stays allocation-free
     NX_CHECK(after == before);
 #endif
     NX_CHECK(infra->shutdown().has_value());

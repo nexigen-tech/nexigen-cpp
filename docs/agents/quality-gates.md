@@ -88,7 +88,10 @@ critical capability with any unbound scenario fails immediately naming the
 capability, measured share and unbound count, independent of the
 `2027-12-31` target date (the dated target diagnostic is retained). A new
 critical capability therefore passes only when fully bound at floor `100.0`;
-standard/low partial floors remain valid only below 100 % target. Floors are
+standard/low partial floors remain valid only below 100 % target; a
+genuinely closed standard tier (every standard capability fully bound at floor
+`100.0`, measured share `100.00 %`) may record target `100.0`, while an
+incomplete standard tier and `tier:low` still reject target `100.0`. Floors are
 the truncated measured archive share
 `(bound * 10000 // total) / 100.0`; a capability below its registered floor
 fails naming the capability, measured share and floor, and a recorded floor
@@ -125,8 +128,11 @@ global `-`, known modules, and the tier scopes `tier:critical`,
 `target >= floor`; `target > floor` requires an ISO `YYYY-MM-DD` target date;
 once that date is reached, measured share below target fails naming scope,
 measured share, target and date. `tier:critical` must set floor `100.0` and
-target `100.0` dated `2027-12-31` and `tier:standard`/`tier:low` must target
-below 100 %; any critical capability with an unbound scenario fails immediately
+target `100.0` dated `2027-12-31`; `tier:standard` may target `100.0` only
+when the closed-standard predicate holds (every standard capability
+`bound == total` and risk floor `100.0`, measured `100.00 %`, floor `100.0`),
+while an incomplete standard tier and `tier:low` must target below 100 %; any
+critical capability with an unbound scenario fails immediately
 naming the capability, bound share and unbound count, independent of the
 target date (the dated diagnostic is retained). The global scope and modules
 are no longer restricted to target 100 %: floor-only rows (`target = floor`,
@@ -135,9 +141,10 @@ date `-`) are valid. Stale global, module, tier and per-capability floors fail
 share and `bound/total`. `--update-floors` validates specs, annotations/owners,
 the risk registry and ratchet rows; ignoring only stale-floor diagnostics it
 raises every `traceability.scenario` and risk floor to the truncated measured
-share, sets floor-only rows to `target = floor` and date `-`, keeps
-`tier:critical` target `100.0` dated `2027-12-31` and preserves ADR/reason/
-tier columns. During the one-time critical closeout it raises stale critical
+share, sets floor-only rows to `target = floor` and date `-` (so a closed standard
+tier records floor/target `100.0` with date `-`), keeps `tier:critical`
+target `100.0` dated `2027-12-31` (a closed standard tier never disturbs
+critical) and preserves ADR/reason/tier columns. During the one-time critical closeout it raises stale critical
 floors to `100.0` only when the critical capability/tier is measured at 100 %
 and refuses any unbound critical capability; afterwards any critical floor
 below 100 fails closed in check and write modes. It refuses any other
@@ -182,17 +189,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 251 |
-| `risk_tiers` | critical=103;standard=98;low=50 |
-| `traceability_bound_total` | 4 803 / 5 931 |
-| `traceability_share_pct` | 80.98 |
-| `traceability_floor_pct` | 80.98 |
-| `traceability_residual` | 1 128 |
-| `module_floor_measured` | app=80.86/80.86;recorder=100.00/100.00;tracing=81.49/81.49;com=100.00/100.00;core=94.60/94.60;canopen=100.00/100.00;exec=100.00/100.00;metrics=80.20/80.20;logging=79.71/79.72;chrono=100.00/100.00;hw=68.91/68.92;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=88.28/88.28/-/88.28;low=20.03/20.03/-/20.04 |
-| `scenario_map_rows` | 4 803 |
-| `scenario_map_unique_annotations` | 4 803 |
-| `scenario_headings_unique` | 5 931 |
+| `risk_rows` | 252 |
+| `risk_tiers` | critical=103;standard=99;low=50 |
+| `traceability_bound_total` | 5 075 / 5 953 |
+| `traceability_share_pct` | 85.25 |
+| `traceability_floor_pct` | 85.25 |
+| `traceability_residual` | 878 |
+| `module_floor_measured` | app=92.59/92.59;recorder=100.00/100.00;tracing=97.72/97.73;com=100.00/100.00;core=94.60/94.60;canopen=100.00/100.00;exec=100.00/100.00;metrics=95.93/95.94;logging=100.00/100.00;chrono=100.00/100.00;hw=68.91/68.92;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=100.00/100.00/-/100.00;low=20.18/20.18/-/20.18 |
+| `scenario_map_rows` | 5 075 |
+| `scenario_map_unique_annotations` | 5 075 |
+| `scenario_headings_unique` | 5 953 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -203,7 +210,8 @@ stale global/module/tier/capability floor rejection, `--update-floors`
 raising both registries with floor-only/critical target rules, preserved
 reason/ADR columns, no-write on invalid input, no-lower refusal and idempotent
 second run, per-capability and tier floor pass/fail, critical target
-requirement, standard/low target-100 rejection, dated-target expiry with
+requirement, closed-standard target-100 acceptance, incomplete-standard and
+low target-100 rejection, dated-target expiry with
 `--today`, global/module floor-only targets below 100 %, unknown scopes,
 scenario validation, tool-local/staged/provisional annotations (including
 CMake-indexed tool-local test sources, ambiguous-owner rejection and non-test
@@ -232,7 +240,14 @@ fixtures (ADR 0128), and `nexigen_standard_scenario_traceability_test`
 (`tests/quality/standard_scenario_traceability_test.py`) proves the closed
 standard zero-floor tier (39/39 baseline capabilities at 100 %, 658/658
 scenarios, tool-local export owner closure and fail-closed scanner/floor
-fixtures; ADR 0142). History of waves 1–6, risk policy, floor ratchet, stale
+fixtures; ADR 0142), and
+`nexigen_standard_residual_traceability_test`
+(`tests/quality/standard_residual_traceability_test.py`, 22 annotations in
+both Python CTest branches) proves the closed **standard residual** tier
+(14 baseline residual capabilities / 250 residual scenarios and 381 total
+scenarios at 100 %, closed-standard target allow/reject fixtures,
+duplicate/unresolved/stale/lowered fixtures and update-floor
+transition/idempotence; ADR 0146). History of waves 1–6, risk policy, floor ratchet, stale
 floor gate and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067,
 ADR 0069, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0091, ADR 0093 and
 ADR 0099, and [`docs/adr/README.md`](../adr/README.md).
@@ -242,9 +257,17 @@ capabilities must start fully bound. The baseline standard zero-floor
 capabilities are closed at 100 % (ADR 0142): all 39 capabilities bind all 658
 scenarios, the 39 risk rows record floor `100.0`, and the raised global,
 module, `tier:standard` and per-capability floors are locked without lowering.
-Remaining non-critical deferred waves include partially bound standard and
-low-tier capabilities such as `logview/presentation`; `canopen/observability`
-and `core/thread-management` are closed with the critical tier.
+The 14 remaining baseline residual standard capabilities are closed at 100 %
+(ADR 0146): all 250 residual scenarios (381/381 total scenarios across those
+capabilities) are bound, risk floors are `100.0`, and `tier:standard` is
+closed at 100.00 % with floor/target `100.0/100.0` under the closed-standard
+policy; after archive the 22 guardrail scenarios are bound (5 075 / 5 953 = 85.25 %,
+`tier:standard` 2 154 / 2 154 = 100.00 %, `tier:low` 222 / 1 100 = 20.18 %) with
+global/standard/low floors ratcheted to `85.25 / 100.0 / 20.18` and
+`quality/definition-of-done` at `36.78`.
+Remaining partially bound capabilities are low-tier (`logview/presentation`,
+examples, viewers and quality-tooling rows); `canopen/observability` and
+`core/thread-management` are closed with the critical tier.
 
 ## Numeric quality summary
 
@@ -594,10 +617,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 3 134-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108` final
-closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145), freezes pre-existing archives with a
+unknown/preflight successors, checks the 3 352-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108 + 109 + 109` final
+closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145/0146), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144/0145 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144/0145/0146 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -920,7 +943,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation/archive closeout adds 214 snapshots (2 704 → 2 918) the `decompose-tool-monoliths-wave2` implementation closeout adds 108 snapshots (2 918 → 3 026) and its archive closeout adds 108 snapshots (3 026 → 3 134), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation/archive closeout adds 214 snapshots (2 704 → 2 918) the `decompose-tool-monoliths-wave2` implementation closeout adds 108 snapshots (2 918 → 3 026) and its archive closeout adds 108 snapshots (3 026 → 3 134), the `close-standard-residual-traceability` implementation closeout adds 109 snapshots (3 134 → 3 243) and its archive closeout adds 109 snapshots (3 243 → 3 352), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and

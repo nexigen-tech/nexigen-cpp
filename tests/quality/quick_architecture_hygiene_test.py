@@ -23,25 +23,25 @@ import gen_scenario_map as scenario_map  # noqa: E402
 from quality_test_support import run_repo_script, run_test_suite_in_process  # noqa: E402
 
 STALE_21 = {
-    "app/compile-surface": ("low", "22.58"), "app/policies": ("standard", "59.37"),
-    "app/settings": ("standard", "3.84"),
+    "app/compile-surface": ("low", "22.58"), "app/policies": ("standard", "100.0"),
+    "app/settings": ("standard", "100.0"),
     "chrono/chronod-observability": ("standard", "100.0"),
     "com/compiled-units": ("low", "100.0"), "exec/telemetry": ("standard", "100.0"),
-    "logging/composite-logger": ("standard", "11.76"),
-    "logging/config-json": ("standard", "42.85"),
-    "logging/console-logger": ("standard", "15.15"),
-    "logging/com-logger": ("standard", "32.43"),
-    "logging/logger-options": ("standard", "50.0"),
-    "metrics/com-metric-sink": ("standard", "60.71"),
+    "logging/composite-logger": ("standard", "100.0"),
+    "logging/config-json": ("standard", "100.0"),
+    "logging/console-logger": ("standard", "100.0"),
+    "logging/com-logger": ("standard", "100.0"),
+    "logging/logger-options": ("standard", "100.0"),
+    "metrics/com-metric-sink": ("standard", "100.0"),
     "metrics/metric-labels": ("standard", "100.0"),
-    "metrics/metrics-settings": ("standard", "61.29"),
+    "metrics/metrics-settings": ("standard", "100.0"),
     "metrics/observable-counter": ("standard", "100.0"),
-    "metrics/policy-enums": ("standard", "42.1"),
-    "metrics/snapshot-format": ("standard", "13.63"),
+    "metrics/policy-enums": ("standard", "100.0"),
+    "metrics/snapshot-format": ("standard", "100.0"),
     "phm/observability": ("standard", "100.0"),
     "quality/public-surface": ("low", "30.76"),
-    "tracing/com-trace-sink": ("standard", "11.62"),
-    "tracing/tracing-settings": ("standard", "63.63"),
+    "tracing/com-trace-sink": ("standard", "100.0"),
+    "tracing/tracing-settings": ("standard", "100.0"),
 }
 STALE_REASON_RE = re.compile(r"measured 0/\d+")
 BOUND_RE = re.compile(r"measured (\d+)/(\d+) scenarios bound")
@@ -293,11 +293,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 250)
+        self.assertEqual(len(baseline), 251)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 97, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 98, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -458,8 +458,8 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-                "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-                "adrs": "144", "archived_changes": "440"})
+                "capabilities": "252", "requirements": "1934", "scenarios": "5953",
+                "adrs": "145", "archived_changes": "441"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

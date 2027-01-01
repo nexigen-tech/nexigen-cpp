@@ -11,10 +11,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -79,6 +83,20 @@ tracing::SpanRecord make_record(std::uint64_t index, const char* file = "/src/ca
     return record;
 }
 
+std::string read_com_trace_sink_source(const char* relative) {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/com_trace_sink.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/com_trace_sink.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    std::ifstream input(root / relative, std::ios::binary);
+    return std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+}
+
 std::uint32_t receive_frames(com::Subscriber<tracing::SpanFrame, com::TransportHeader>& subscriber,
                              tracing::SpanFrame* out, std::uint32_t capacity) {
     std::uint32_t received = 0U;
@@ -137,7 +155,13 @@ void test_concept_and_diagnostics() {
 
     NX_CHECK(tracing::to_string(sink) == sink.to_string());
     NX_CHECK(std::format("{}", sink) == sink.to_string());
+    // @scenario tracing/com-trace-sink#Sink diagnostics round-trip and format
+    NX_CHECK(sink.to_string().find(config.service_name) != std::string::npos);
     NX_CHECK(sink.to_string().find("TEST") != std::string::npos);
+    NX_CHECK(sink.to_string().find("published=0") != std::string::npos);
+    NX_CHECK(sink.to_string().find("dropped=0") != std::string::npos);
+    NX_CHECK(sink.to_string().find("hash_hits=0") != std::string::npos);
+    NX_CHECK(sink.to_string().find("hash_misses=0") != std::string::npos);
     NX_CHECK(!sink.started());
 
     const nlohmann::json json = sink;
@@ -148,6 +172,10 @@ void test_concept_and_diagnostics() {
     NX_CHECK(json.contains("dropped"));
     NX_CHECK(json.contains("hash_hits"));
     NX_CHECK(json.contains("hash_misses"));
+    NX_CHECK(json["published"] == 0U);
+    NX_CHECK(json["dropped"] == 0U);
+    NX_CHECK(json["hash_hits"] == 0U);
+    NX_CHECK(json["hash_misses"] == 0U);
 
     // Not started: on_event reports NotInitialized and never touches transport.
     const auto record = make_record(0U);
@@ -201,6 +229,7 @@ void test_config_partial_json() {
     nlohmann::json partial = nlohmann::json::object();
     partial["service_name"] = "Nexigen/Test/PartialUpdated";
     tracing::from_json(partial, config);
+    // @scenario tracing/com-trace-sink#Missing fields keep their prior value
     NX_CHECK(config.service_name == "Nexigen/Test/PartialUpdated");
     NX_CHECK(config.subscriber_max_buffer_depth == 123U);
     NX_CHECK(config.app_id == nexigen::core::AppId::from_literal("KEEP"));
@@ -317,8 +346,10 @@ void test_publish_roundtrip() {
     com::TransportHeader header{};
     NX_CHECK(receive_frame_with_header(*subscriber, frame, header));
 
+    // @scenario tracing/com-trace-sink#Header and frame sequences agree
     NX_CHECK(header.sequence == frame.sequence);
     NX_CHECK(header.app_id_text() == "LIDR");
+    // @scenario tracing/com-trace-sink#Span round-trips end to end
     NX_CHECK(frame.trace_id == record.trace_id);
     NX_CHECK(frame.span_id == record.span_id);
     NX_CHECK(frame.parent_span_id == record.parent_span_id);
@@ -328,6 +359,7 @@ void test_publish_roundtrip() {
     NX_CHECK(frame.thread_id == record.thread_id);
     NX_CHECK(frame.start_ns == record.start.nanoseconds());
     NX_CHECK(frame.end_ns == record.end.nanoseconds());
+    // @scenario tracing/com-trace-sink#Payload has no address-dependent fields
     NX_CHECK(frame.file_hash == tracing::detail::fnv1a_64(record.file_name));
     NX_CHECK(frame.function_hash == tracing::detail::fnv1a_64(record.function_name));
     NX_CHECK(frame.line == record.line);
@@ -338,6 +370,7 @@ void test_publish_roundtrip() {
     NX_CHECK(frame.attributes[0].value.i64 == 3);
     // The zero-copy string pointer cannot cross the process boundary: the
     // wire attribute is the inline (clipped) arm with no address.
+    // @scenario tracing/com-trace-sink#Zero-copy string attributes are clipped on the wire
     NX_CHECK(frame.attributes[1].type == tracing::SpanAttributeType::String);
     NX_CHECK(frame.attributes[1].text_inline);
     NX_CHECK(frame.attributes[1].text_view() ==
@@ -355,6 +388,11 @@ void test_publish_roundtrip() {
     NX_CHECK(sink.dropped() == 0U);
     sink.stop();
     NX_CHECK(!sink.started());
+    const auto after_stop = sink.on_event(record);
+    NX_CHECK(!after_stop.has_value());
+    if (!after_stop.has_value()) {
+        NX_CHECK(after_stop.error() == nexigen::core::ErrorCode::NotInitialized);
+    }
 }
 
 void test_memo_cache() {
@@ -378,6 +416,7 @@ void test_memo_cache() {
     NX_CHECK(sink.hash_misses() == 2U); // file + function
     NX_CHECK(sink.hash_hits() == 0U);
     NX_CHECK(sink.on_event(record).has_value());
+    // @scenario tracing/com-trace-sink#Repeated locations are hashed once
     NX_CHECK(sink.hash_hits() == 2U);
     NX_CHECK(sink.hash_misses() == 2U);
 
@@ -401,6 +440,7 @@ void test_memo_cache() {
     }
     tracing::SpanFrame frames[distinct]{};
     NX_CHECK(receive_frames(*subscriber, frames, static_cast<std::uint32_t>(distinct)) == distinct);
+    // @scenario tracing/com-trace-sink#Cache capacity does not affect correctness
     for (std::size_t i = 0; i < distinct; ++i) {
         NX_CHECK(frames[i].file_hash == tracing::detail::fnv1a_64(paths[i]));
         NX_CHECK(frames[i].function_hash == tracing::detail::fnv1a_64("run"));
@@ -413,6 +453,7 @@ void test_memo_cache() {
     NX_CHECK(sink.hash_misses() == misses_before);
     tracing::SpanFrame null_frame{};
     NX_CHECK(receive_frames(*subscriber, &null_frame, 1U) == 1U);
+    // @scenario tracing/com-trace-sink#Missing source location is well-defined
     NX_CHECK(null_frame.file_hash == 0U);
     NX_CHECK(null_frame.function_hash == 0U);
     sink.stop();
@@ -443,6 +484,7 @@ void test_overflow_and_gap() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     NX_CHECK(sink.on_event(make_record(0U)).has_value()); // seq 0, queued
+    // @scenario tracing/com-trace-sink#Saturated transport drops without blocking
     NX_CHECK(sink.on_event(make_record(1U)).has_value()); // seq 1, queue full -> dropped
     NX_CHECK(sink.dropped() >= 1U);
 
@@ -453,8 +495,16 @@ void test_overflow_and_gap() {
     NX_CHECK(sink.on_event(make_record(2U)).has_value()); // seq 2, delivered
     tracing::SpanFrame third{};
     NX_CHECK(receive_frames(*subscriber, &third, 1U) == 1U);
-    NX_CHECK(third.sequence == 2U);                    // the dropped 1 is an observable gap
+    // @scenario tracing/com-trace-sink#A dropped frame leaves a gap
+    NX_CHECK(third.sequence == 2U); // the dropped 1 is an observable gap
+    // @scenario tracing/com-trace-sink#Publish and drop counters are disjoint
     NX_CHECK(sink.published() + sink.dropped() == 3U); // counters are disjoint
+    const std::string diagnostic = sink.to_string();
+    // @scenario tracing/com-trace-sink#Dropped frames are visible in diagnostics
+    NX_CHECK(diagnostic.find(config.service_name) != std::string::npos);
+    NX_CHECK(diagnostic.find("app=OVFL") != std::string::npos);
+    NX_CHECK(diagnostic.find("published=") != std::string::npos);
+    NX_CHECK(diagnostic.find("dropped=0") == std::string::npos);
     NX_CHECK(sink.flush().has_value());
     sink.stop();
 }
@@ -489,6 +539,7 @@ void test_burst_and_sequences() {
     }
     tracing::SpanFrame frames[count]{};
     NX_CHECK(receive_frames(*subscriber, frames, count) == count);
+    // @scenario tracing/com-trace-sink#Consecutive publications increment the sequence
     for (std::uint32_t i = 0; i < count; ++i) {
         NX_CHECK(frames[i].sequence == i);
     }
@@ -517,6 +568,7 @@ void test_allocation_free() {
     for (int i = 0; i < 1000; ++i) {
         NX_CHECK(sink.on_event(record).has_value());
     }
+    // @scenario tracing/com-trace-sink#Publication is allocation-free after start
     NX_CHECK(arena_used() == before);
     sink.stop();
 }
@@ -626,7 +678,11 @@ void test_latency() {
                 ns_per_tick);
 
 #if defined(NEXIGEN_TRACING_STRICT_LATENCY) && !defined(NX_SANITIZER_BUILD)
+    // @scenario tracing/com-trace-sink#Strict configuration enforces the gate
     NX_CHECK(best.median_ns <= 400.0);
+#else
+    // @scenario tracing/com-trace-sink#Non-strict configuration measures without failing
+    NX_CHECK(std::isfinite(best.median_ns));
 #endif
 
     if (pinned) {
@@ -685,6 +741,7 @@ void test_notification() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
+    // @scenario tracing/com-trace-sink#Collector wakes on a span
     NX_CHECK(activations > 0U);
     sink.stop();
 }
@@ -721,8 +778,143 @@ void test_idle_no_notifications() {
         NX_CHECK(drained.has_value());
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    // @scenario tracing/com-trace-sink#Idle sink produces no notifications
     NX_CHECK(activations == 0U);
     sink.stop();
+}
+
+void test_trace_sink_spec_closure() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    tracing::TraceSinkDraft config;
+    config.app_id = nexigen::core::AppId::from_literal("CN_LOOP_1");
+    config.service_name = "Nexigen/Test/TraceSinkClosure";
+    config.subscriber_max_buffer_depth = 16U;
+    tracing::ComTraceSink sink{config, &*node};
+    NX_CHECK(sink.start().has_value());
+    if (!sink.started()) {
+        return;
+    }
+
+    {
+        const auto name = com::ServiceName::create(config.service_name.c_str());
+        NX_CHECK(name.has_value());
+        auto subscriber = com::Subscriber<tracing::SpanFrame, com::TransportHeader>::create(
+            *node, *name, 16U, 16U);
+        NX_CHECK(subscriber.has_value());
+        if (!subscriber.has_value()) {
+            sink.stop();
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+        const tracing::SpanRecord first = make_record(0U);
+        const tracing::SpanRecord second =
+            make_record(1U, "/src/camera/other.cpp", "OtherFunction");
+        NX_CHECK(sink.on_event(first).has_value());
+        NX_CHECK(sink.on_event(second).has_value());
+        NX_CHECK(sink.flush().has_value());
+        tracing::SpanFrame frames[2]{};
+        NX_CHECK(receive_frames(*subscriber, frames, 2U) == 2U);
+        // @scenario tracing/com-trace-sink#Flush does not discard accepted spans
+        NX_CHECK(frames[0].sequence == 0U && frames[1].sequence == 1U);
+        // @scenario tracing/com-trace-sink#Publisher identity travels with the span
+        NX_CHECK(frames[0].app_id_text() == "CN_LOOP_1");
+        NX_CHECK(frames[0].pid == sink.pid());
+        NX_CHECK(frames[0].pid == static_cast<std::uint32_t>(::getpid()));
+        NX_CHECK(frames[0].publish_ts_ns != 0U);
+        // @scenario tracing/com-trace-sink#Reserved tail is cleared on mapping
+        NX_CHECK(std::all_of(frames[0].reserved, frames[0].reserved + sizeof frames[0].reserved,
+                             [](std::uint8_t byte) { return byte == 0U; }));
+        NX_CHECK(std::all_of(frames[1].reserved, frames[1].reserved + sizeof frames[1].reserved,
+                             [](std::uint8_t byte) { return byte == 0U; }));
+        // @scenario tracing/com-trace-sink#Different text produces different hashes
+        NX_CHECK(frames[0].function_hash != frames[1].function_hash);
+        NX_CHECK(frames[0].function_hash == tracing::detail::fnv1a_64(first.function_name));
+        NX_CHECK(frames[0].function_hash != reinterpret_cast<std::uintptr_t>(first.function_name));
+        NX_CHECK(frames[1].function_hash != reinterpret_cast<std::uintptr_t>(second.function_name));
+
+        using Provider = tracing::TracerProvider<64, 4>;
+        tracing::TraceProviderDraft provider_draft{};
+        const auto validated_provider = provider_draft.build();
+        NX_CHECK(validated_provider.has_value());
+        if (validated_provider.has_value()) {
+            alignas(Provider) static std::byte storage[sizeof(Provider)];
+            auto* provider = new (static_cast<void*>(storage)) Provider(*validated_provider, sink);
+            NX_CHECK(provider->initialize().has_value());
+            const auto tracer = provider->get_tracer("long-name");
+            NX_CHECK(tracer.has_value());
+            const std::string long_name(80U, 'L');
+            if (tracer.has_value()) {
+                {
+                    auto span = (*tracer)->start_span(long_name, tracing::SpanKind::Internal);
+                    NX_CHECK(span.active());
+                }
+                NX_CHECK(provider->flush().has_value());
+            }
+            tracing::SpanFrame long_frame{};
+            com::TransportHeader long_header{};
+            NX_CHECK(receive_frame_with_header(*subscriber, long_frame, long_header));
+            // @scenario tracing/com-trace-sink#Long span names are truncated, not overflowed
+            NX_CHECK(long_frame.name_view().size() == tracing::SpanFrame::name_capacity);
+            NX_CHECK(long_frame.name_view() ==
+                     std::string_view(long_name).substr(0U, tracing::SpanFrame::name_capacity));
+            NX_CHECK(long_frame.name[tracing::SpanFrame::name_capacity] == '\0');
+            std::destroy_at(provider);
+        }
+    }
+
+    sink.stop();
+    NX_CHECK(!sink.started());
+    const auto post_stop = sink.on_event(make_record(2U));
+    // @scenario tracing/com-trace-sink#Stop releases the companion service
+    NX_CHECK(!post_stop.has_value());
+    if (!post_stop.has_value()) {
+        NX_CHECK(post_stop.error() == nexigen::core::ErrorCode::NotInitialized);
+    }
+    bool service_present = true;
+    for (int attempt = 0; attempt < 100 && service_present; ++attempt) {
+        std::uint64_t max_subscribers = 0U;
+        std::uint64_t max_publishers = 0U;
+        std::uint64_t max_nodes = 0U;
+        std::uint64_t buffer_depth = 0U;
+        std::uint64_t history = 0U;
+        bool safe_overflow = false;
+        service_present = com::query_pub_sub_service_shape(
+            *node, config.service_name.c_str(), &max_subscribers, &max_publishers, &max_nodes,
+            &buffer_depth, &history, &safe_overflow);
+        if (service_present) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(!service_present);
+    const std::string header =
+        read_com_trace_sink_source("include/nexigen/tracing/com_trace_sink.hpp");
+    NX_CHECK(header.find("notifier_.reset();") != std::string::npos);
+    NX_CHECK(header.find("publisher_.reset();") != std::string::npos);
+}
+
+void test_trace_sink_notification_failure_contract() {
+    const std::string header =
+        read_com_trace_sink_source("include/nexigen/tracing/com_trace_sink.hpp");
+    const auto on_event = header.find("core::Status on_event(const SpanRecord& record)");
+    const auto flush =
+        header.find("core::Status flush()", on_event == std::string::npos ? 0U : on_event);
+    NX_CHECK(on_event != std::string::npos);
+    NX_CHECK(flush != std::string::npos && flush > on_event);
+    if (on_event == std::string::npos || flush == std::string::npos || flush <= on_event) {
+        return;
+    }
+    const std::string body = header.substr(on_event, flush - on_event);
+    // @scenario tracing/com-trace-sink#Notification failure is non-fatal
+    NX_CHECK(body.find("static_cast<void>(notifier_->notify());") != std::string::npos);
+    NX_CHECK(body.find("if (notifier_->notify()") == std::string::npos);
+    NX_CHECK(body.find("if (!notifier_->notify()") == std::string::npos);
+    NX_CHECK(body.find("auto notify_status") == std::string::npos);
+    NX_CHECK(body.find("++published_;") != std::string::npos);
 }
 
 void test_sink() {
@@ -737,6 +929,8 @@ void test_sink() {
     test_burst_and_sequences();
     test_allocation_free();
     test_latency();
+    test_trace_sink_spec_closure();
+    test_trace_sink_notification_failure_contract();
 }
 
 } // namespace

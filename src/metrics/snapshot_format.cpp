@@ -595,12 +595,28 @@ void to_json(nlohmann::json& j, const MetricRecord& record) {
     }
 }
 
-void from_json_record_header(const nlohmann::json& j, MetricRecord& out) noexcept {
+void from_json_record_header(const nlohmann::json& j, MetricRecord& out,
+                             bool& kind_recognized) noexcept {
     const auto it = j.find("identity");
     if (it != j.end()) {
         from_json(*it, out.identity);
     }
-    core::mandate::read_enum(j, "kind", out.kind);
+    kind_recognized = true;
+    const auto kind_it = j.find("kind");
+    if (kind_it != j.end()) {
+        const auto* const name =
+            kind_it->is_string() ? kind_it->get_ptr<const nlohmann::json::string_t*>() : nullptr;
+        if (name == nullptr) {
+            kind_recognized = false;
+        } else {
+            MetricKind parsed = out.kind;
+            if (metrics::from_string(std::string_view(*name), parsed)) {
+                out.kind = parsed;
+            } else {
+                kind_recognized = false;
+            }
+        }
+    }
     core::mandate::read_enum(j, "concurrency", out.concurrency);
     core::mandate::read_enum(j, "access", out.access);
     core::mandate::read_enum(j, "reset", out.reset);
@@ -655,8 +671,11 @@ void from_json(const nlohmann::json& j, MetricRecord& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    from_json_record_header(j, out);
-    from_json_payload(j, out);
+    bool kind_recognized = true;
+    from_json_record_header(j, out, kind_recognized);
+    if (kind_recognized) {
+        from_json_payload(j, out);
+    }
 }
 
 void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept {

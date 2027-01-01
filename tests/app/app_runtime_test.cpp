@@ -311,6 +311,7 @@ void test_app_settings_directory_path() {
             auto logger = (*created)->logger();
             NX_CHECK(logger.has_value());
             if (logger.has_value()) {
+                // @scenario app/settings#Snapshot files form the base layer
                 NX_CHECK((*logger)->level() == core::LogLevel::Debug);
             }
             NX_CHECK((*created)->shutdown().has_value());
@@ -327,6 +328,7 @@ void test_app_settings_directory_path() {
             auto logger = (*created)->logger();
             NX_CHECK(logger.has_value());
             if (logger.has_value()) {
+                // @scenario app/settings#Narrow environment overrides the snapshot
                 NX_CHECK((*logger)->level() == core::LogLevel::Warning);
             }
             NX_CHECK((*created)->shutdown().has_value());
@@ -364,6 +366,7 @@ void test_app_no_settings_environment() {
         NX_CHECK(loaded.has_value());
         if (loaded.has_value()) {
             const auto& s = loaded->settings;
+            // @scenario app/settings#No settings directory applies defaults and environment
             NX_CHECK(s.logging().options().initial_log_level() == core::LogLevel::Warning);
             NX_CHECK(s.metrics().options().collect_interval() == std::chrono::nanoseconds{42});
             NX_CHECK(s.logging().diagnostics().empty());

@@ -33,6 +33,23 @@ if ! kill -0 "$PID" 2>/dev/null; then
     cat "$DIR/log" >&2
     exit 1
 fi
+# @scenario metrics/metrics-daemon#Valid config starts the daemon
+test -f "$DIR/store/metrics_history.jsonl"
+
+# An idle daemon blocks in the wait set and must not burn scheduler ticks.
+cpu_ticks() {
+    awk '{print $14 + $15}' "/proc/$1/stat"
+}
+CPU_BEFORE="$(cpu_ticks "$PID")"
+sleep 0.5
+CPU_AFTER="$(cpu_ticks "$PID")"
+# @scenario metrics/metrics-daemon#Idle daemon costs zero CPU
+if [ "$CPU_AFTER" != "$CPU_BEFORE" ]; then
+    echo "idle daemon consumed CPU ticks: $CPU_BEFORE -> $CPU_AFTER" >&2
+    cat "$DIR/log" >&2
+    kill -9 "$PID" 2>/dev/null || true
+    exit 1
+fi
 
 kill -TERM "$PID"
 for _ in $(seq 1 50); do

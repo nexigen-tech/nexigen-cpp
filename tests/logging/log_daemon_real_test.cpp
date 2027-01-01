@@ -221,6 +221,7 @@ void test_real_daemon_rejects_unknown_version() {
     NX_CHECK(publish_until(publisher, {bad, FrameSpec{"valid after bad version"}}, [&] {
         return logdir_contains_now(log_dir, "valid after bad version");
     }));
+    // @scenario logging/com-logger#Unknown wire version is rejected
     NX_CHECK(logdir_contains(log_dir, "valid after bad version"));
     NX_CHECK(
         !logdir_contains(log_dir, "bad version must not appear", std::chrono::milliseconds{100}));
