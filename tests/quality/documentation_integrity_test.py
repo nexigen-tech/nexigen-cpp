@@ -396,7 +396,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("2 179", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139", "ADR 0140", "ADR 0141")))
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("2 387", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139", "ADR 0140", "ADR 0141", "ADR 0142")))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("251 capabilities bound", gate("check_traceability.py"))
