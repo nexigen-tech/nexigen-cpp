@@ -1,11 +1,12 @@
 // Direct unit tests for nexigen-phmd observability helper paths.
-// The daemon translation unit is included under a renamed entry point so the
-// internal bootstrap, metric catalogue and log helpers are tested without
-// spawning a daemon process.
-#define main nexigen_phmd_tool_main_entry
-#include "../../tools/nexigen-phmd/main.cpp"
+// The private daemon headers and tool-private runtime target expose the
+// internal bootstrap, metric catalogue and log helpers without spawning a
+// daemon process.
+#include "../../tools/nexigen-phmd/phmd_options.hpp"
+#include "../../tools/nexigen-phmd/phmd_state.hpp"
 #include "../support/metrics_config_drafts.hpp"
-#undef main
+
+using namespace nexigen::tools::phmd;
 
 #include <atomic>
 #include <bit>

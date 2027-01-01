@@ -47,6 +47,17 @@ void test_export_selection_roundtrip() {
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
+[[nodiscard]] std::string read_recd_split_sources() {
+    const std::filesystem::path base = repository_root() / "tools/nexigen-recd";
+    std::string source;
+    for (const char* name :
+         {"recd_options.cpp", "recd_transport.cpp", "recd_recorder.cpp", "main.cpp"}) {
+        source += read_text_file(base / name);
+        source += '\n';
+    }
+    return source;
+}
+
 void test_steady_state_no_allocation() {
     const std::string root = temp_root() + "-steady";
     std::error_code error;
@@ -409,8 +420,7 @@ void test_event_gap_tracker() {
         NX_CHECK(three->first_lost_sequence == 2U);
         NX_CHECK(three->lost_count == 3U);
     }
-    const std::string recd_source =
-        read_text_file(repository_root() / "tools/nexigen-recd/main.cpp");
+    const std::string recd_source = read_recd_split_sources();
     NX_CHECK(recd_source.find("GapReason::IoxRingOverflow") != std::string::npos);
 }
 
@@ -782,7 +792,7 @@ void test_telemetry_capture_contracts() {
 }
 
 void test_telemetry_capture_collector_contracts() {
-    const std::string source = read_text_file(repository_root() / "tools/nexigen-recd/main.cpp");
+    const std::string source = read_recd_split_sources();
     const auto slice = [&source](std::string_view begin, std::string_view end) {
         const auto first = source.find(begin);
         if (first == std::string::npos) {

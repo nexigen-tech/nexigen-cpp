@@ -1,7 +1,12 @@
 // Direct unit tests for nexigen-recd observability and option edges.
-#define main nexigen_recd_tool_main_entry
-#include "../../tools/nexigen-recd/main.cpp"
-#undef main
+// The private recorder headers and tool-private runtime target expose the
+// parsing, recorder and transport helpers without a daemon process.
+#include "../../tools/nexigen-recd/recd_options.hpp"
+#include "../../tools/nexigen-recd/recd_recorder.hpp"
+#include "../../tools/nexigen-recd/recd_transport.hpp"
+
+using namespace nexigen::tools::recd;
+using namespace nexigen;
 
 #include <filesystem>
 #include <fstream>

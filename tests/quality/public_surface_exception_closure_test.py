@@ -260,7 +260,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#JSON surface and budgets stay valid
     def test_json_surface_and_budgets_valid(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.9006 (480 headers / 533 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
@@ -285,7 +285,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#Public ceilings are lowered exactly with ADR 0131
     def test_public_ceilings_lowered_with_adr_0131(self) -> None:
         output = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.9006 (480 headers / 533 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, output)
@@ -293,9 +293,9 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                 read("quality/build-budget.tsv").splitlines()
                 if l and not l.startswith("#")}
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.9339", "0.9339"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.9006", "0.9006"])
         self.assertEqual(rows["public_headers"][4], "0133-retire-nexigen-hub.md")
-        self.assertEqual(rows["header_ratio"][4], "0136-com-transport-backend-seam.md")
+        self.assertEqual(rows["header_ratio"][4], "0143-decompose-tool-monoliths.md")
         self.assertIn("at most 480 (at least 97 removals/consolidations)",
                       read("openspec/specs/quality/public-surface/spec.md"))
         self.assertIn("ceiling (480)", read("openspec/specs/app/compile-surface/spec.md"))
@@ -310,8 +310,8 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "adrs": "141", "capabilities": "251", "requirements": "1928",
-            "scenarios": "5931", "archived_changes": "437",
+            "adrs": "142", "capabilities": "251", "requirements": "1928",
+            "scenarios": "5931", "archived_changes": "438",
         }
         self.assertEqual(values, expected)
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
@@ -325,7 +325,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             ("openspec/config.yaml", ("current ceiling 480", "ADR 0131", "ADR 0132")),
             ("AGENTS.md", ("ceiling 480", "ADR 0131", "480")),
             ("README.md", ("json_schema", "480", "534")),
-            ("docs/agents/quality-gates.md", ("public_headers` 480", "0.9339", "7 / 480",
+            ("docs/agents/quality-gates.md", ("public_headers` 480", "0.9006", "7 / 480",
                                               "0 data rows for 480")),
             ("docs/agents/architecture-rules.md", ("480-header ceiling", "ADR 0131",
                                                    "zero data rows")),
@@ -333,8 +333,8 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             ("GLOSSARY_RUS.md", ("ADR 0131", "480")),
             ("docs/architecture.md", ("480", "534", "nexigen::core::json_schema")),
             ("docs/project-brief.md", ("480", "534", "ADR 0131")),
-            ("docs/project-overview.md", ("7 / 480", "480/514")),
-            ("docs/project-overview-rus.md", ("7 / 480", "480/514")),
+            ("docs/project-overview.md", ("7 / 480", "480/533")),
+            ("docs/project-overview-rus.md", ("7 / 480", "480/533")),
         )
         for relative, needles in checks:
             text = read(relative)
@@ -416,15 +416,15 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#Existing active tests and fixtures track zero-row counts
     def test_existing_active_tests_track_zero_row_counts(self) -> None:
         expectations = {
-            "tests/quality/public_surface_retirement_test.py": ["480 public header(s), 0 listed", '"480", "480"', "0.9339", "0136-com-transport-backend-seam.md"],
-            "tests/quality/public_surface_compression_test.py": ["len(public_headers()) == 480", "== 534", "480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)", "== 64", "== 0"],
+            "tests/quality/public_surface_retirement_test.py": ["480 public header(s), 0 listed", '"480", "480"', "0.9006", "0143-decompose-tool-monoliths.md"],
+            "tests/quality/public_surface_compression_test.py": ["len(public_headers()) == 480", "== 534", "480 public header(s)", "header ratio 0.9006 (480 headers / 533 cpp)", "== 64", "== 0"],
             "tests/quality/config_api_gate_test.py": ["len(public_headers), 480"],
             "tests/quality/json_contract_generated_gate_test.py": ['"headers_public: 480"', '"headers_total: 534"'],
-            "tests/quality/json_schema_runtime_test.py": ["(480, 54, 534)", "480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)"],
+            "tests/quality/json_schema_runtime_test.py": ["(480, 54, 534)", "480 public header(s)", "header ratio 0.9006 (480 headers / 533 cpp)"],
             "tests/quality/json_schema_compiled_data_test.py": ['"headers_public: 480"'],
-            "tests/quality/json_schema_compiled_data_ownership_test.py": ["headers_total: 534", "0.9339"],
+            "tests/quality/json_schema_compiled_data_ownership_test.py": ["headers_total: 534", "0.9006"],
             "tests/quality/quick_architecture_hygiene_test.py": ["480 public header(s)"],
-            "tests/quality/test_suite_retirement_test.py": ['"headers_total": 534', '"headers_public": 480', r"public_headers\t480\t480", r"header_ratio\t0.9339\t0.9339"],
+            "tests/quality/test_suite_retirement_test.py": ['"headers_total": 534', '"headers_public": 480', r"public_headers\t480\t480", r"header_ratio\t0.9006\t0.9006"],
             "tests/quality/archive_fact_corrections_test.py": ['"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/critical_scenario_traceability_test.py": ['"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/quality_gates_docs_gate_test.py": ["7 / 480"],

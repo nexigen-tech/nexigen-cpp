@@ -105,6 +105,58 @@ TEST_FUNCTION_RE = re.compile(
     r"^\s*(?:static\s+)?(?:void|bool|int)\s+(test_[A-Za-z0-9_]+)\s*\(", re.M)
 CTEST_RE = re.compile(
     r"\b(?:add_test|set_tests_properties|nexigen_test_mutual_exclusion)\s*\(")
+DECOMPOSED_TOOL_SOURCES = {
+    "tools/probe-protocol/src/probe_codec.cpp": (
+        "tools/probe-protocol/src/probe_codec_util.hpp",
+        "tools/probe-protocol/src/probe_codec_frame.cpp",
+        "tools/probe-protocol/src/probe_codec_protocol.cpp",
+        "tools/probe-protocol/src/probe_codec_metrics.cpp",
+        "tools/probe-protocol/src/probe_codec_offline.cpp",
+    ),
+    "tools/nexigen-probe/src/probe_service.cpp": (
+        "tools/nexigen-probe/src/probe_service.cpp",
+        "tools/nexigen-probe/src/probe_service_impl.hpp",
+        "tools/nexigen-probe/src/probe_service_endpoint.cpp",
+        "tools/nexigen-probe/src/probe_service_dispatch.cpp",
+        "tools/nexigen-probe/src/probe_service_lifecycle.cpp",
+    ),
+    "tools/nexigen-observe/src/live/live_model.cpp": (
+        "tools/nexigen-observe/src/live/live_model.cpp",
+        "tools/nexigen-observe/src/live/live_model_proc.hpp",
+        "tools/nexigen-observe/src/live/live_model_proc.cpp",
+        "tools/nexigen-observe/src/live/live_model_offline.hpp",
+        "tools/nexigen-observe/src/live/live_model_offline.cpp",
+        "tools/nexigen-observe/src/live/live_model_views.hpp",
+        "tools/nexigen-observe/src/live/live_model_views.cpp",
+    ),
+    "tools/nexigen-observe/src/http/http_server.cpp": (
+        "tools/nexigen-observe/src/http/http_server.cpp",
+        "tools/nexigen-observe/src/http/observe_http_router.hpp",
+        "tools/nexigen-observe/src/http/observe_http_router.cpp",
+        "tools/nexigen-observe/src/http/observe_http_sse.hpp",
+        "tools/nexigen-observe/src/http/observe_http_sse.cpp",
+        "tools/nexigen-observe/src/http/observe_http_transport.hpp",
+        "tools/nexigen-observe/src/http/observe_http_transport.cpp",
+    ),
+    "tools/nexigen-phmd/main.cpp": (
+        "tools/nexigen-phmd/main.cpp",
+        "tools/nexigen-phmd/phmd_options.hpp",
+        "tools/nexigen-phmd/phmd_options.cpp",
+        "tools/nexigen-phmd/phmd_state.hpp",
+        "tools/nexigen-phmd/phmd_telemetry.cpp",
+        "tools/nexigen-phmd/phmd_supervision.cpp",
+        "tools/nexigen-phmd/phmd_runtime.cpp",
+    ),
+    "tools/nexigen-recd/main.cpp": (
+        "tools/nexigen-recd/main.cpp",
+        "tools/nexigen-recd/recd_options.hpp",
+        "tools/nexigen-recd/recd_options.cpp",
+        "tools/nexigen-recd/recd_recorder.hpp",
+        "tools/nexigen-recd/recd_recorder.cpp",
+        "tools/nexigen-recd/recd_transport.hpp",
+        "tools/nexigen-recd/recd_transport.cpp",
+    ),
+}
 
 
 def headings_text(text: str) -> list[str]:
@@ -495,9 +547,17 @@ class StandardScenarioTraceabilityTest(unittest.TestCase):
                     continue
                 old = git_show(relative)
                 path = REPO_ROOT / relative
-                if old is None or not path.is_file():
+                if old is None:
                     continue
-                current = path.read_text(encoding="utf-8", errors="ignore")
+                if relative in DECOMPOSED_TOOL_SOURCES:
+                    current = "\n".join(
+                        (REPO_ROOT / part).read_text(encoding="utf-8", errors="ignore")
+                        for part in DECOMPOSED_TOOL_SOURCES[relative]
+                        if (REPO_ROOT / part).is_file())
+                elif path.is_file():
+                    current = path.read_text(encoding="utf-8", errors="ignore")
+                else:
+                    continue
                 self.assertGreaterEqual(assertion_count(current), assertion_count(old),
                                         relative)
                 self.assertTrue(set(TEST_FUNCTION_RE.findall(old)) <=

@@ -6,7 +6,10 @@ set(NEXIGEN_PROBE_PROTOCOL_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_library(nexigen_probe_protocol STATIC
     src/probe_types.cpp
-    src/probe_codec.cpp
+    src/probe_codec_frame.cpp
+    src/probe_codec_protocol.cpp
+    src/probe_codec_metrics.cpp
+    src/probe_codec_offline.cpp
     src/probe_auth.cpp)
 add_library(nexigen::tools::probe::protocol ALIAS nexigen_probe_protocol)
 

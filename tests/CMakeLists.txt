@@ -1115,9 +1115,9 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
 
     add_executable(nexigen_phmd_internal_tests phm/phmd_internal_test.cpp)
     target_link_libraries(nexigen_phmd_internal_tests PRIVATE
-        nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com nexigen_logging
-        nexigen_metrics nexigen_com nexigen_recorder nexigen_runtime nexigen_chrono
-        nexigen_core Threads::Threads)
+        nexigen_phmd_runtime nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com
+        nexigen_logging nexigen_metrics nexigen_com nexigen_recorder nexigen_runtime
+        nexigen_chrono nexigen_core Threads::Threads)
     target_compile_definitions(nexigen_phmd_internal_tests PRIVATE
         NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME nexigen_phmd_internal_tests COMMAND nexigen_phmd_internal_tests)
@@ -1157,8 +1157,8 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
 
     add_executable(nexigen_recd_internal_tests tools/recd_internal_test.cpp)
     target_link_libraries(nexigen_recd_internal_tests PRIVATE
-        nexigen_recorder_com nexigen_recorder nexigen_chrono nexigen_sm nexigen_com
-        nexigen_logging nexigen_tracing nexigen_runtime nexigen_core Threads::Threads)
+        nexigen_recd_runtime nexigen_recorder_com nexigen_recorder nexigen_chrono nexigen_sm
+        nexigen_com nexigen_logging nexigen_tracing nexigen_runtime nexigen_core Threads::Threads)
     add_test(NAME nexigen_recd_internal_tests COMMAND nexigen_recd_internal_tests)
     set_tests_properties(nexigen_recd_internal_tests PROPERTIES TIMEOUT 120)
 

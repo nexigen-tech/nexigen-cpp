@@ -749,7 +749,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-            "adrs": "141", "archived_changes": "437",
+            "adrs": "142", "archived_changes": "438",
         }
         self.assertEqual(values, expected)
         result = run_command(

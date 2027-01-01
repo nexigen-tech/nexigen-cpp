@@ -362,7 +362,7 @@ nexigen_observe_host	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTI
 nexigen_observe_host	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_observe_host	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_observe_host	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_observe_http	STATIC_LIBRARY	SOURCES	src/http/http_server.cpp,src/http/sse_queue.cpp,src/http/observe_security.cpp
+nexigen_observe_http	STATIC_LIBRARY	SOURCES	src/http/http_server.cpp,src/http/observe_http_router.cpp,src/http/observe_http_sse.cpp,src/http/observe_http_transport.cpp,src/http/sse_queue.cpp,src/http/observe_security.cpp
 nexigen_observe_http	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools/nexigen-observe/include
 nexigen_observe_http	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,_GNU_SOURCE,NEXIGEN_OBSERVE_HAS_TLS=1
 nexigen_observe_http	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -373,7 +373,7 @@ nexigen_observe_http	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTI
 nexigen_observe_http	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_observe_http	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_observe_http	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_observe_live	STATIC_LIBRARY	SOURCES	src/live/live_ring.cpp,src/live/live_model.cpp,src/live/history.cpp,src/live/snapshot_builder.cpp,src/live/live_collector.cpp
+nexigen_observe_live	STATIC_LIBRARY	SOURCES	src/live/live_ring.cpp,src/live/live_model.cpp,src/live/live_model_proc.cpp,src/live/live_model_offline.cpp,src/live/live_model_views.cpp,src/live/history.cpp,src/live/snapshot_builder.cpp,src/live/live_collector.cpp
 nexigen_observe_live	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools/nexigen-observe/include
 nexigen_observe_live	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,_GNU_SOURCE
 nexigen_observe_live	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -439,7 +439,18 @@ nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_phm	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/src/core/pch.hpp>
 nexigen_phm	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_probe_protocol	STATIC_LIBRARY	SOURCES	src/probe_types.cpp,src/probe_codec.cpp,src/probe_auth.cpp
+nexigen_phmd_runtime	STATIC_LIBRARY	SOURCES	nexigen-phmd/phmd_options.cpp,nexigen-phmd/phmd_telemetry.cpp,nexigen-phmd/phmd_supervision.cpp,nexigen-phmd/phmd_runtime.cpp
+nexigen_phmd_runtime	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools
+nexigen_phmd_runtime	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_phmd_runtime	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_phmd_runtime	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_phm,nexigen_sm,nexigen_logging_com,nexigen_metrics_com,Threads::Threads
+nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	$<LINK_ONLY:nexigen_phm>,$<LINK_ONLY:nexigen_sm>,$<LINK_ONLY:nexigen_logging_com>,$<LINK_ONLY:nexigen_metrics_com>,$<LINK_ONLY:Threads::Threads>
+nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	
+nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_phmd_runtime	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_probe_protocol	STATIC_LIBRARY	SOURCES	src/probe_types.cpp,src/probe_codec_frame.cpp,src/probe_codec_protocol.cpp,src/probe_codec_metrics.cpp,src/probe_codec_offline.cpp,src/probe_auth.cpp
 nexigen_probe_protocol	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/probe-protocol/include>
 nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -450,6 +461,17 @@ nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEP
 nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_probe_protocol	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_recd_runtime	STATIC_LIBRARY	SOURCES	nexigen-recd/recd_options.cpp,nexigen-recd/recd_recorder.cpp,nexigen-recd/recd_transport.cpp
+nexigen_recd_runtime	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools
+nexigen_recd_runtime	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_recd_runtime	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_recd_runtime	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_recorder_com,nexigen_chrono,nexigen_sm,Threads::Threads
+nexigen_recd_runtime	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	$<LINK_ONLY:nexigen_recorder_com>,$<LINK_ONLY:nexigen_chrono>,$<LINK_ONLY:nexigen_sm>,$<LINK_ONLY:Threads::Threads>
+nexigen_recd_runtime	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	
+nexigen_recd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_recd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_recd_runtime	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_recd_runtime	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.cpp,${SOURCE}/src/recorder/config_loader.cpp,${SOURCE}/src/recorder/payload_decoder.cpp,${SOURCE}/src/recorder/recorder_daemon_config_json.cpp,${SOURCE}/src/recorder/recorder_format.cpp,${SOURCE}/src/recorder/recorder_state_json.cpp,${SOURCE}/src/recorder/recorder_status.cpp,${SOURCE}/src/recorder/recorder_types_json.cpp,${SOURCE}/src/recorder/session_reader.cpp,${SOURCE}/src/recorder/session_tail.cpp,${SOURCE}/src/recorder/session_tail_json.cpp,${SOURCE}/src/recorder/session_writer.cpp,${SOURCE}/src/recorder/time_base_resolver.cpp,${SOURCE}/src/recorder/time_base_session_bridge.cpp,${SOURCE}/src/recorder/video_drain_warning.cpp,${SOURCE}/src/recorder/generated/json_schema_validation.cpp
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	

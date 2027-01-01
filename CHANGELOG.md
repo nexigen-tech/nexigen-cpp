@@ -1,3 +1,36 @@
+## Unreleased — decompose-tool-monoliths
+
+- **Tool monolith decomposition (ADR 0143):** split the six non-generated
+  production tool translation units over 1,300 lines into behavior-preserving
+  private seams: `tools/probe-protocol/src/probe_codec.cpp` into
+  `probe_codec_util.hpp` + frame/protocol/metrics/offline units;
+  `tools/nexigen-probe/src/probe_service.cpp` into private
+  `probe_service_impl.hpp` + endpoint/dispatch/lifecycle units;
+  `tools/nexigen-observe/src/live/live_model.cpp` into
+  `live_model_proc`/`live_model_offline`/`live_model_views`;
+  `tools/nexigen-observe/src/http/http_server.cpp` into
+  `observe_http_router`/`observe_http_sse`/`observe_http_transport`;
+  `tools/nexigen-phmd/main.cpp` into `phmd_options`/`phmd_state`/
+  `phmd_telemetry`/`phmd_supervision`/`phmd_runtime`; and
+  `tools/nexigen-recd/main.cpp` into `recd_options`/`recd_recorder`/
+  `recd_transport`. Added tool-private `STATIC` runtime targets
+  `nexigen_phmd_runtime` and `nexigen_recd_runtime` linked `PRIVATE` by the
+  tools and their internal tests; internal tests now include private headers
+  instead of textually including `main.cpp`, and
+  `tests/recorder/recorder_telemetry_test.cpp` scans the deterministic split
+  recorder source set preserving every marker, slice assertion and `@scenario`
+  binding.
+- **Budgets and evidence:** lowered the shrink-only `header_ratio` ceiling
+  0.9339 → 0.9006 (480 headers / 533 `.cpp`), refreshed configure-baseline
+  fixtures for the split units and runtime targets, kept both coverage tiers
+  and floors green (tools line 94.2 % non-COM / 94.0 % COM; the
+  `coverage.file tools/nexigen-phmd/main.cpp` 85.0 floor stays active at
+  100 % measured), and remapped the phmd/recd tidy rows to the private files
+  (77 rows / 241 findings → 79 rows / 237 findings; per-check totals identical
+  or lower). Public/tool headers, wire/JSON/HTTP/SSE bytes, CLI contracts,
+  test names, privileged-probe capability set and module boundaries are
+  unchanged.
+
 ## Unreleased — refresh-header-efficiency-evidence
 
 - **Point-in-time header-cost and release-bar evidence refreshed on current

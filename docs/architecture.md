@@ -21,8 +21,8 @@
 | `capabilities` | 251 |
 | `requirements` | 1928 |
 | `scenarios` | 5931 |
-| `adrs` | 141 |
-| `archived_changes` | 437 |
+| `adrs` | 142 |
+| `archived_changes` | 438 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2147,7 +2147,13 @@ flowchart LR
 | `nexigen-observe` | Linux + COM + `NEXIGEN_BUILD_OBSERVE` (default ON) | read-only обсерватория: L1 `/proc`/`/sys`, run-scoped EM/PHM/SM/Recorder статусы, read-only `Metrics`/`TimeBaseReader`, bounded live ring, embedded Web UI/HTTP/SSE, own JSONL-лог + 2 MiB console ring, placement/resources, offline и snapshot JSON (см. `docs/observe.md`) |
 
 Инструменты при `NEXIGEN_BUILD_TOOLS=ON` собираются вместе с библиотекой;
-COM-зависимые инструменты появляются только при включённом gate.
+COM-зависимые инструменты появляются только при включённом gate. По ADR 0143
+`nexigen-phmd` и `nexigen-recd` собираются из тонких `main.cpp` и приватных
+static runtime-библиотек (`nexigen_phmd_runtime`: options/state/telemetry/
+supervision/runtime; `nexigen_recd_runtime`: options/recorder/transport), а
+`probe-protocol`/`nexigen-probe`/`nexigen-observe` хранят внутренние швы в
+приватных units (`probe_codec_*`, `probe_service_*`, `live_model_*`,
+`observe_http_*`); публичные заголовки и install surface не меняются.
 
 ### Привилегированный L2 probe (opt-in)
 
@@ -2255,8 +2261,8 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 зарегистрирован как версионированный платформенный контракт
 `json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
 изменений и ADR. Публичных заголовков остаётся 480 (534 всего, 54 detail),
-`source_cpp` 276, `header_ratio` 0.9339 (480/514;
-ADR 0124, ADR 0126, ADR 0130, ADR 0133).
+`source_cpp` 276, `header_ratio` 0.9006 (480/533;
+ADR 0124, ADR 0126, ADR 0130, ADR 0133, ADR 0143).
 
 Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.
 
@@ -2273,8 +2279,12 @@ auth, optional auto-detected OpenSSL 3 TLS, static serving), and
 `nexigen_observe_ui_assets` (Python build-time embedded UI/uPlot assets). The
 library targets link only downward public modules and never
 `nexigen_probe_protocol`; the only server write exception is the validated own
-log directory (plus explicit snapshot output). `nexigen-observe` is the sole
-observability console after hub retirement (ADR 0133).
+log directory (plus explicit snapshot output). Внутренние units
+`src/live/live_model_proc|offline|views.{hpp,cpp}` и
+`src/http/observe_http_router|sse|transport.{hpp,cpp}` разделяют proc/
+offline/views и routing/SSE/transport seams без изменения публичного API
+(ADR 0143). `nexigen-observe` is the sole observability console after hub
+retirement (ADR 0133).
 
 ```mermaid
 flowchart LR

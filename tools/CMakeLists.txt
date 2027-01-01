@@ -77,9 +77,19 @@ endif()
 
 if(NEXIGEN_ENABLE_COM)
     # nexigen-phmd — Platform Health Management daemon (change add-phm).
+    add_library(nexigen_phmd_runtime STATIC
+        nexigen-phmd/phmd_options.cpp
+        nexigen-phmd/phmd_telemetry.cpp
+        nexigen-phmd/phmd_supervision.cpp
+        nexigen-phmd/phmd_runtime.cpp)
+    target_link_libraries(nexigen_phmd_runtime PRIVATE
+        nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com Threads::Threads)
+    target_include_directories(nexigen_phmd_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
     add_executable(nexigen-phmd nexigen-phmd/main.cpp)
     target_link_libraries(nexigen-phmd PRIVATE
-        nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com Threads::Threads)
+        nexigen_phmd_runtime nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com
+        Threads::Threads)
     target_include_directories(nexigen-phmd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME nexigen_phmd_help COMMAND nexigen-phmd --help)
@@ -314,9 +324,17 @@ if(NEXIGEN_ENABLE_COM)
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
     # nexigen-recd — telemetry session recorder (change record-telemetry-sessions).
+    add_library(nexigen_recd_runtime STATIC
+        nexigen-recd/recd_options.cpp
+        nexigen-recd/recd_recorder.cpp
+        nexigen-recd/recd_transport.cpp)
+    target_link_libraries(nexigen_recd_runtime PRIVATE
+        nexigen_recorder_com nexigen_chrono nexigen_sm Threads::Threads)
+    target_include_directories(nexigen_recd_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
     add_executable(nexigen-recd nexigen-recd/main.cpp)
     target_link_libraries(nexigen-recd PRIVATE
-        nexigen_recorder_com nexigen_chrono nexigen_sm Threads::Threads)
+        nexigen_recd_runtime nexigen_recorder_com nexigen_chrono nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_recd_help COMMAND nexigen-recd --help)
     set_tests_properties(nexigen_recd_help PROPERTIES TIMEOUT 60 LABELS "tools")

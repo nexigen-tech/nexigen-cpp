@@ -20,8 +20,8 @@
 | `capabilities` | 251 |
 | `requirements` | 1928 |
 | `scenarios` | 5931 |
-| `adrs` | 141 |
-| `archived_changes` | 437 |
+| `adrs` | 142 |
+| `archived_changes` | 438 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -276,7 +276,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (намеренные keepers), `header_closure_over_50` **0**
   (ceiling/target 0, ADR 0132; `application_events.hpp` 49,
   `com_logger.hpp` 49, `application.hpp` 24),
-  `public_headers` **480**, `header_ratio` **0.9339** (480/514),
+  `public_headers` **480**, `header_ratio` **0.9006** (480/533),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
   **209** заголовков, выборка header-cost **48** (2027-01-01: max median
   3 178.0 ms / max p95 3 321.6 ms < 5 000 ms, худший spread 20.9 %

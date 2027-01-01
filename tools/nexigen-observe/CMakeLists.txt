@@ -48,6 +48,9 @@ target_link_libraries(nexigen_observe_log PUBLIC
 add_library(nexigen_observe_live STATIC
     src/live/live_ring.cpp
     src/live/live_model.cpp
+    src/live/live_model_proc.cpp
+    src/live/live_model_offline.cpp
+    src/live/live_model_views.cpp
     src/live/history.cpp
     src/live/snapshot_builder.cpp
     src/live/live_collector.cpp)
@@ -62,6 +65,9 @@ target_link_libraries(nexigen_observe_live PUBLIC
 find_package(OpenSSL 3 QUIET)
 add_library(nexigen_observe_http STATIC
     src/http/http_server.cpp
+    src/http/observe_http_router.cpp
+    src/http/observe_http_sse.cpp
+    src/http/observe_http_transport.cpp
     src/http/sse_queue.cpp
     src/http/observe_security.cpp)
 target_include_directories(nexigen_observe_http PUBLIC "${NEXIGEN_OBSERVE_INCLUDE}")

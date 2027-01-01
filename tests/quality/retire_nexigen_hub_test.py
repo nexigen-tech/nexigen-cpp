@@ -131,7 +131,7 @@ class RetireNexigenHubTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-            "adrs": "141", "archived_changes": "437",
+            "adrs": "142", "archived_changes": "438",
         }
         for key, value in expected.items():
             self.assertEqual(observed[key], value, key)
@@ -215,19 +215,19 @@ class RetireNexigenHubTest(unittest.TestCase):
     # @scenario quality/retire-nexigen-hub#Build-budget rows equal measured post-hub values
     def test_build_budget_rows_equal_measured_post_hub_values(self) -> None:
         output = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "480 headers / 514 cpp",
+        for token in ("480 public header(s)", "480 headers / 533 cpp",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, output)
         rows = {row[0]: row for row in table_rows("quality/build-budget.tsv")}
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.9339", "0.9339"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.9006", "0.9006"])
         self.assertEqual(rows["json_reach_share"][1:3], ["1.5", "1.5"])
         self.assertEqual(rows["json_direct_carriers"][1:3], ["6", "6"])
         self.assertEqual(rows["header_closure_over_50"][1:3], ["0", "0"])
         self.assertEqual(rows["public_headers"][4], "0133-retire-nexigen-hub.md")
         self.assertEqual(rows["json_reach_share"][4], "0133-retire-nexigen-hub.md")
-        self.assertEqual(rows["header_ratio"][4], "0136-com-transport-backend-seam.md")
+        self.assertEqual(rows["header_ratio"][4], "0143-decompose-tool-monoliths.md")
         self.assertEqual(run("cmake/check_build_budget.py", "--self-test").returncode, 0)
     # @scenario quality/retire-nexigen-hub#ADR-backed ratchet row retirement is fail-closed
     def test_adr_backed_ratchet_retirement_is_fail_closed(self) -> None:
@@ -305,7 +305,7 @@ class RetireNexigenHubTest(unittest.TestCase):
                                          re.search(r"SAMPLE = \((.*?)\)", sample, re.S).group(1))), 5)
         self.assertNotIn("hub", read("quality/shim-budget.tsv"))
         tidy = table_rows("cmake/tidy-baseline.tsv")
-        self.assertEqual((len(tidy), sum(int(row[2]) for row in tidy)), (77, 241))
+        self.assertEqual((len(tidy), sum(int(row[2]) for row in tidy)), (79, 237))
         self.assertFalse(any("tests/hub" in row[0] for row in tidy))
         cost_lines = [line for line in read("quality/header-cost.tsv").splitlines() if line]
         self.assertTrue(cost_lines[0].startswith(
@@ -441,8 +441,8 @@ class RetireNexigenHubTest(unittest.TestCase):
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4803))
         observed = facts()
-        self.assertEqual(observed["adrs"], "141")
-        self.assertEqual(observed["archived_changes"], "437")
+        self.assertEqual(observed["adrs"], "142")
+        self.assertEqual(observed["archived_changes"], "438")
         self.assertEqual(observed["capabilities"], "251")
         self.assertEqual(observed["requirements"], "1928")
         self.assertEqual(observed["scenarios"], "5931")
@@ -457,7 +457,7 @@ class RetireNexigenHubTest(unittest.TestCase):
         self.assertIn("coverage-com", validator)
         budget = {row[0]: row for row in table_rows("quality/build-budget.tsv")}
         self.assertEqual(budget["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(budget["header_ratio"][1:3], ["0.9339", "0.9339"])
+        self.assertEqual(budget["header_ratio"][1:3], ["0.9006", "0.9006"])
         self.assertEqual(budget["json_reach_share"][1:3], ["1.5", "1.5"])
         ratchet = { (row[0], row[1]): row for row in table_rows("quality/ratchet.tsv") }
         self.assertNotIn(("coverage.module", "hub"), ratchet)

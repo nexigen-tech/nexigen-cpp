@@ -206,6 +206,21 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2027-01-01: `decompose-tool-monoliths` landed (ADR 0143). Split the six
+  remaining production tool translation units over 1,300 lines into private
+  seams under `tools/probe-protocol/src`, `tools/nexigen-probe/src`,
+  `tools/nexigen-observe/src/{live,http}`, `tools/nexigen-phmd` and
+  `tools/nexigen-recd`; rule 7.2 large-TU split now leaves `probe_codec.cpp`
+  and `probe_service.cpp` as thin/removed entry units, `live_model.cpp`/
+  `http_server.cpp` reduced to their core ownership/loop units, and eliminates
+  textual `main.cpp` inclusion in `phmd`/`recd` internal tests via private
+  `nexigen_phmd_runtime`/`nexigen_recd_runtime` static targets. Lowered
+  `header_ratio` 0.9339 → 0.9006 (480/533 `.cpp`, ADR 0143); public headers
+  stay 480/534, `source_cpp` 276, modules 18, schemas/contracts unchanged;
+  mapped phmd/recd tidy rows to the new files (77/241 → 79/237 findings) and
+  kept both coverage tiers green; no behavior, public header, test identifier
+  or privileged-probe token change.
+
 - 2027-01-01: `refresh-header-efficiency-evidence` landed. Reconfigured and
   built `build-release-com` on `HEAD aac06839` (one commit past the planned
   `61ca4444` baseline; facts and evidence unchanged) and sequentially

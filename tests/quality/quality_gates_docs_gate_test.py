@@ -974,7 +974,15 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"nexigen-sm/sm_telemetry\.hpp|"
             r"json-contracts/include/nexigen/tools/contracts/generated_json_schema_descriptors\.hpp|"
             r"json-contracts/generated/json_schema_descriptors\.tsv)$|"
-            r"^tools/nexigen-(?:phmd|sm)/main\.cpp$")
+            r"^tools/nexigen-(?:phmd|sm)/main\.cpp$|"
+            r"^tools/probe-protocol/CMakeLists\.txt$|"
+            r"^tools/probe-protocol/src/probe_codec(?:_[a-z]+)?\.(?:cpp|hpp)$|"
+            r"^tools/nexigen-observe/src/live/live_model(?:_[a-z]+)?\.(?:cpp|hpp)$|"
+            r"^tools/nexigen-probe/src/probe_service(?:_[a-z]+)?\.(?:cpp|hpp)$|"
+            r"^tools/nexigen-observe/src/http/(?:http_server|observe_http_[a-z]+)\.(?:cpp|hpp)$|"
+            r"^tools/nexigen-observe/tests/guard_test\.sh$|"
+            r"^tools/nexigen-phmd/phmd_[a-z]+\.(?:cpp|hpp)$|"
+            r"^tools/nexigen-recd/(?:main\.cpp|recd_[a-z]+\.(?:cpp|hpp))$")
         changed_paths = [path for path in production.stdout.splitlines() if path]
         for path in changed_paths:
             if path in MIGRATED_SURFACE_CHANGES:

@@ -42,6 +42,9 @@ target_link_libraries(nexigen_probe_l2 PUBLIC nexigen_probe_core)
 
 add_library(nexigen_probe_service STATIC
     src/probe_service.cpp
+    src/probe_service_endpoint.cpp
+    src/probe_service_dispatch.cpp
+    src/probe_service_lifecycle.cpp
     src/probe_client.cpp
     src/probe_cli.cpp)
 add_library(nexigen::tools::probe::service ALIAS nexigen_probe_service)

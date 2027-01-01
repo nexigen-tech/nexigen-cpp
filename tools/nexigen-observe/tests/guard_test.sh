@@ -76,7 +76,8 @@ fi
 
 # L3 routes are absent; /metrics is not registered.
 if grep -RInE 'redfish|ipmi|dcgm|prometheus|openmetrics|# HELP' \
-        "$source_root/tools/nexigen-observe/src/http/http_server.cpp" >/dev/null 2>&1; then
+        "$source_root/tools/nexigen-observe/src/http/http_server.cpp" \
+        "$source_root/tools/nexigen-observe/src/http/observe_http_router.cpp" >/dev/null 2>&1; then
     fail "L3 or metrics scrape export appears in router"
 fi
 
