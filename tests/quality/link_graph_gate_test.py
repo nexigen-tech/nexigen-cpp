@@ -142,12 +142,50 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
 
+    def layering_move_fixture(self) -> Path:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        (root / "include" / "nexigen" / "high" / "sub").mkdir(parents=True)
+        (root / "cmake").mkdir()
+        (root / "quality").mkdir()
+        (root / "tests" / "contracts").mkdir(parents=True)
+        (root / "cmake" / "layering.tsv").write_text(TABLE, encoding="utf-8")
+        (root / "cmake" / "layering-baseline.tsv").write_text(
+            "# file\tline\trule\tinclude\tdeadline\treason\n", encoding="utf-8")
+        (root / "cmake" / "definitions-support.tsv").write_text(
+            "# header\tcom_mode\towner\tadr\treason\n", encoding="utf-8")
+        (root / "quality" / "shim-budget.tsv").write_text(
+            "# module\tcount\tdeadline\treason\n"
+            "high\t1\t2027-12-31\tfixture move\n", encoding="utf-8")
+        (root / "include" / "nexigen" / "high" / "sub" / "moved.hpp").write_text(
+            "#pragma once\nnamespace nexigen::high::sub { struct Moved {}; }\n",
+            encoding="utf-8")
+        (root / "include" / "nexigen" / "high" / "old.hpp").write_text(
+            "// nexigen-shim: forwards to nexigen/high/sub/moved.hpp\n"
+            "#pragma once\n#include <nexigen/high/sub/moved.hpp>\n",
+            encoding="utf-8")
+        (root / "include" / "nexigen" / "high" / "user.hpp").write_text(
+            "#pragma once\n#include <nexigen/high/sub/moved.hpp>\n",
+            encoding="utf-8")
+        (root / "tests" / "contracts" / "shim_compat_test.cpp").write_text(
+            "#include <nexigen/high/old.hpp>\n", encoding="utf-8")
+        return root
+
+    def run_layering(self, root: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_layering.py"),
+             "--root", str(root), "--today", "2027-01-02"],
+            capture_output=True, text=True, timeout=120)
+
     # -- target table -------------------------------------------------------
 
+    # @scenario quality/link-graph#An unmapped target fails
     def test_unmapped_target_fails(self) -> None:
         self.extra_cmake = "add_library(nexigen_mystery INTERFACE)\n"
         self.assert_fails("'nexigen_mystery' has no row")
 
+    # @scenario quality/link-graph#A stale row fails
     def test_stale_row_fails(self) -> None:
         self.targets.append(("nexigen_gone", "low", "secondary"))
         self.skip_declaration.add("nexigen_gone")
@@ -158,6 +196,7 @@ class GateTest(unittest.TestCase):
         self.extra_cmake = "add_library(nexigen_extra INTERFACE)\n"
         self.assert_fails("names unknown module 'mystery'")
 
+    # @scenario quality/link-graph#Secondary targets belong to their module
     def test_secondary_targets_belong_to_their_module(self) -> None:
         self.add_target("nexigen_low_com", "low", "secondary")
         self.add_link("target_link_libraries(nexigen_low_com PUBLIC nexigen_core)")
@@ -166,20 +205,24 @@ class GateTest(unittest.TestCase):
 
     # -- include versus link ------------------------------------------------
 
+    # @scenario quality/link-graph#A header include without a link fails
     def test_header_include_without_link_fails(self) -> None:
         self.write("include/nexigen/high/a.hpp", "#pragma once\n#include <nexigen/low/b.hpp>\n")
         self.assert_fails("high -> low: include without link (hdr, 1 line(s))")
 
+    # @scenario quality/link-graph#A private link is enough for a source include
     def test_private_link_is_enough_for_a_source_include(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PRIVATE nexigen_low)")
         self.write("src/high/a.cpp", "#include <nexigen/low/b.hpp>\n")
         self.assert_passes()
 
+    # @scenario quality/link-graph#A private link is not enough for a header include
     def test_private_link_is_not_enough_for_a_header_include(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PRIVATE nexigen_low)")
         self.write("include/nexigen/high/a.hpp", "#pragma once\n#include <nexigen/low/b.hpp>\n")
         self.assert_fails("high -> low: include without link (hdr, 1 line(s))")
 
+    # @scenario quality/link-graph#A link reached through another module's adapter does not count
     def test_link_through_another_module_adapter_does_not_count(self) -> None:
         self.add_target("nexigen_low_com", "low", "secondary")
         self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_low)")
@@ -188,12 +231,14 @@ class GateTest(unittest.TestCase):
         self.write("src/low/use.cpp", "#include <nexigen/mid/b.hpp>\n")
         self.assert_fails("high -> mid: include without link (hdr, 1 line(s))")
 
+    # @scenario quality/link-graph#A module's own COM adapter counts for that module
     def test_a_modules_own_adapter_counts_for_that_module(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
         self.write("include/nexigen/high/a.hpp", "#pragma once\n#include <nexigen/mid/b.hpp>\n")
         self.assert_passes()
 
+    # @scenario quality/link-graph#A primary-to-primary chain counts
     def test_primary_to_primary_chain_counts(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_low)")
         self.add_link("target_link_libraries(nexigen_low PUBLIC nexigen_core)")
@@ -213,14 +258,17 @@ class GateTest(unittest.TestCase):
 
     # -- rank ---------------------------------------------------------------
 
+    # @scenario quality/link-graph#An upward link fails
     def test_upward_link_fails(self) -> None:
         self.add_link("target_link_libraries(nexigen_low PUBLIC nexigen_high)")
         self.assert_fails("nexigen_low -> nexigen_high: link against rank")
 
+    # @scenario quality/link-graph#A same-rank link fails
     def test_same_rank_link_fails(self) -> None:
         self.add_link("target_link_libraries(nexigen_low PUBLIC nexigen_mid)")
         self.assert_fails("nexigen_low -> nexigen_mid: link against rank")
 
+    # @scenario quality/link-graph#Third-party links are ignored
     def test_third_party_links_are_ignored(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PUBLIC Threads::Threads "
                       "iceoryx2-cxx::static-lib-cxx)")
@@ -228,10 +276,12 @@ class GateTest(unittest.TestCase):
 
     # -- unused links -------------------------------------------------------
 
+    # @scenario quality/link-graph#An unused link is reported
     def test_unused_link_is_reported(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_low)")
         self.assert_fails("high -> low: link without include")
 
+    # @scenario quality/link-graph#A used link is not reported
     def test_used_link_is_not_reported(self) -> None:
         self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_low)")
         self.write("include/nexigen/high/a.hpp", "#pragma once\n#include <nexigen/low/b.hpp>\n")
@@ -242,6 +292,7 @@ class GateTest(unittest.TestCase):
     def _header_violation(self) -> None:
         self.write("include/nexigen/high/a.hpp", "#pragma once\n#include <nexigen/low/b.hpp>\n")
 
+    # @scenario quality/link-graph#A new mismatch is not covered
     def test_new_mismatch_is_not_covered(self) -> None:
         self._header_violation()
         self.assert_fails("not in the baseline")
@@ -252,6 +303,7 @@ class GateTest(unittest.TestCase):
                          "\taccepted at the gate introduction\n"]
         self.assert_passes()
 
+    # @scenario quality/link-graph#A grown count fails
     def test_grown_count_fails(self) -> None:
         self.write("include/nexigen/high/a.hpp",
                    "#pragma once\n#include <nexigen/low/b.hpp>\n#include <nexigen/low/c.hpp>\n")
@@ -265,11 +317,13 @@ class GateTest(unittest.TestCase):
                          "\taccepted at the gate introduction\n"]
         self.assert_fails("dropped from 2 to 1")
 
+    # @scenario quality/link-graph#A fixed mismatch leaves a stale row
     def test_fixed_mismatch_leaves_a_stale_row(self) -> None:
         self.baseline = ["high\tlow\tinclude-without-link\thdr\t1\t2027-03-31"
                          "\taccepted at the gate introduction\n"]
         self.assert_fails("stale row")
 
+    # @scenario quality/link-graph#An expired row fails
     def test_expired_row_fails(self) -> None:
         self._header_violation()
         self.baseline = ["high\tlow\tinclude-without-link\thdr\t1\t2020-01-01"
@@ -281,6 +335,42 @@ class GateTest(unittest.TestCase):
         self.baseline = ["high\tlow\tlink-without-include\t-\t1\t2027-03-31"
                          "\taccepted at the gate introduction\n"]
         self.assert_passes()
+
+
+    # @scenario quality/link-graph#A link inside an option block is present
+    def test_link_inside_option_block_is_present(self) -> None:
+        self.extra_cmake = (
+            "if(NEXIGEN_ENABLE_COM)\n"
+            "  target_link_libraries(nexigen_high PUBLIC nexigen_low)\n"
+            "endif()\n")
+        self.write("include/nexigen/high/a.hpp",
+                   "#pragma once\n#include <nexigen/low/b.hpp>\n")
+        self.assert_passes()
+
+    # @scenario quality/link-graph#An option-gated target linked outside its option fails the configure
+    def test_option_gated_target_linked_outside_option_fails_configure(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.28)\n"
+                "project(option_gate_fixture CXX)\n"
+                "option(NEXIGEN_ENABLE_COM \"fixture\" OFF)\n"
+                "if(NEXIGEN_ENABLE_COM)\n"
+                "  add_library(nexigen_phm INTERFACE)\n"
+                "  add_library(nexigen::phm ALIAS nexigen_phm)\n"
+                "endif()\n"
+                "add_library(nexigen_app STATIC app.cpp)\n"
+                "target_link_libraries(nexigen_app PUBLIC nexigen::phm)\n",
+                encoding="utf-8")
+            (root / "app.cpp").write_text(
+                "int fixture_symbol() { return 0; }\n", encoding="utf-8")
+            result = subprocess.run(
+                ["cmake", "-S", str(root), "-B", str(root / "build"),
+                 "-DNEXIGEN_ENABLE_COM=OFF"],
+                capture_output=True, text=True, timeout=120)
+            self.assertNotEqual(result.returncode, 0,
+                                result.stdout + result.stderr)
+            self.assertIn("nexigen::phm", result.stdout + result.stderr)
 
 
 class OwnershipTest(GateTest):
@@ -296,12 +386,14 @@ class OwnershipTest(GateTest):
         self.write(rel, text)
         self.own(target, rel, scope)
 
+    # @scenario quality/target-ownership#An unowned header fails
     def test_unowned_header_fails(self) -> None:
         self.write_owned("include/nexigen/high/ok.hpp", "#pragma once\n")
         self.write("include/nexigen/high/lost.hpp", "#pragma once\n")
         self.assert_fails("ownership: include/nexigen/high/lost.hpp: "
                           "not owned by any target")
 
+    # @scenario quality/target-ownership#A doubly owned header fails
     def test_doubly_owned_header_fails(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n")
@@ -309,6 +401,7 @@ class OwnershipTest(GateTest):
         self.assert_fails("ownership: include/nexigen/high/a.hpp: owned twice "
                           "by nexigen_high and nexigen_high_com")
 
+    # @scenario quality/target-ownership#A header owned by the wrong module fails
     def test_wrong_module_fails(self) -> None:
         self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n",
                          target="nexigen_metrics")
@@ -328,6 +421,7 @@ class OwnershipTest(GateTest):
         self.assert_fails("include without link (hdr, 1 line(s); "
                           "owner nexigen_high)")
 
+    # @scenario quality/target-ownership#A sibling adapter no longer satisfies a primary header
     def test_sibling_adapter_does_not_satisfy_a_primary_header(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
@@ -336,6 +430,7 @@ class OwnershipTest(GateTest):
         self.assert_fails("include without link (hdr, 1 line(s); "
                           "owner nexigen_high)")
 
+    # @scenario quality/target-ownership#An adapter header is satisfied by its own links
     def test_adapter_header_is_satisfied_by_its_own_links(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
@@ -344,6 +439,7 @@ class OwnershipTest(GateTest):
                          target="nexigen_high_com")
         self.assert_passes()
 
+    # @scenario quality/target-ownership#Adapter headers are owned by their adapter target
     def test_adapter_headers_are_owned_by_their_adapter_target(self) -> None:
         """The adapter headers belong to their `*_com` target, not the
         primary one (spec: Adapter headers are owned by their adapter target).
@@ -375,6 +471,7 @@ class OwnershipTest(GateTest):
         self.add_target("nexigen_high_supervision", "high", "secondary")
 
     # @scenario exec/subareas#A downward sub-area include passes
+    # @scenario quality/target-ownership#A same-module downward include passes
     def test_same_module_downward_include_passes(self) -> None:
         self._high_subareas()
         self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
@@ -387,6 +484,7 @@ class OwnershipTest(GateTest):
         self.assert_passes()
 
     # @scenario exec/subareas#An upward sub-area include fails
+    # @scenario quality/target-ownership#A same-module upward include fails
     def test_same_module_upward_include_fails(self) -> None:
         self._high_subareas()
         self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
@@ -419,6 +517,7 @@ class OwnershipTest(GateTest):
                       "nexigen_high_manifest)")
         self.assert_fails("same-module target cycle")
 
+    # @scenario quality/target-ownership#A source include still uses the module's links
     def test_source_include_still_uses_the_modules_links(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
@@ -678,6 +777,133 @@ class OwnershipTest(GateTest):
             self.assertNotIn("skip_" "return", text, relative)
 
 
+    # @scenario quality/target-ownership#A subdivision keeps the rank
+    def test_subdivision_keeps_module_rank(self) -> None:
+        ranks = {}
+        for line in (REPO_ROOT / "cmake" / "layering.tsv").read_text(
+                encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                cells = line.split("\t")
+                ranks[cells[0]] = int(cells[1])
+        self.assertEqual(ranks.get("exec"), 6)
+        moved = REPO_ROOT / "include" / "nexigen" / "exec" / "suite" / "suite_manifest.hpp"
+        self.assertTrue(moved.is_file(), moved)
+        self.assertFalse((REPO_ROOT / "include" / "nexigen" / "exec" /
+                          ("suite_" + "manifest.hpp")).exists())
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_layering.py"),
+             "--root", str(REPO_ROOT)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        moved_root = self.layering_move_fixture()
+        table_before = (moved_root / "cmake" / "layering.tsv").read_bytes()
+        moved = self.run_layering(moved_root)
+        self.assertEqual(moved.returncode, 0, moved.stdout + moved.stderr)
+        self.assertIn("1 shim(s) within budget", moved.stdout)
+        self.assertEqual(
+            (moved_root / "cmake" / "layering.tsv").read_bytes(), table_before)
+
+    # @scenario quality/target-ownership#Internal code follows the new path
+    def test_internal_code_follows_moved_path(self) -> None:
+        old = "nexigen/exec/" + "suite_manifest.hpp"
+        offenders = []
+        for directory in ("include", "src", "tools", "tests"):
+            base = REPO_ROOT / directory
+            for path in sorted(base.rglob("*")):
+                if not path.is_file() or path.suffix not in (
+                        ".hpp", ".cpp", ".h", ".cc", ".cxx", ".py", ".sh"):
+                    continue
+                if old in path.read_text(encoding="utf-8", errors="ignore"):
+                    offenders.append(path.relative_to(REPO_ROOT).as_posix())
+        self.assertEqual(offenders, [])
+        self.assertFalse((REPO_ROOT / "include" / "nexigen" / "exec" /
+                          ("suite_" + "manifest.hpp")).exists())
+        moved_root = self.layering_move_fixture()
+        passed = self.run_layering(moved_root)
+        self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+        self.assertIn("1 shim(s) within budget", passed.stdout)
+        offender = moved_root / "tests" / "quality" / "shim_use_test.cpp"
+        offender.parent.mkdir(parents=True)
+        offender.write_text("#include <nexigen/high/old.hpp>\n", encoding="utf-8")
+        blocked = self.run_layering(moved_root)
+        self.assertNotEqual(blocked.returncode, 0, blocked.stdout + blocked.stderr)
+        self.assertIn("tests/quality/shim_use_test.cpp:1: quality -> shim "
+                      "(nexigen/high/old.hpp)", blocked.stdout)
+
+    # @scenario quality/target-ownership#A module's target is defined in its own file
+    def test_module_target_defined_in_its_own_file(self) -> None:
+        exec_cmake = (REPO_ROOT / "src" / "exec" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertIn("add_library(nexigen_exec INTERFACE)", exec_cmake)
+        root = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("add_subdirectory(src/exec)", root)
+        self.assertNotIn("add_library(nexigen_exec ", root)
+
+    # @scenario quality/target-ownership#The root file stays small
+    def test_root_cmake_file_stays_small(self) -> None:
+        lines = (REPO_ROOT / "CMakeLists.txt").read_text(
+            encoding="utf-8").splitlines()
+        self.assertLessEqual(len(lines), 400)
+        self.assertTrue((REPO_ROOT / "docs" / "adr").is_dir())
+
+    # @scenario quality/target-ownership#Sub-area targets are in the ownership, export and install graphs
+    def test_subarea_targets_in_ownership_export_and_install_graph(self) -> None:
+        targets, errors = link_graph.parse_targets(
+            (REPO_ROOT / "cmake" / "link-targets.tsv").read_text(encoding="utf-8"))
+        self.assertEqual(errors, [])
+        for target in ("nexigen_exec_manifest", "nexigen_exec_state_control",
+                       "nexigen_exec_supervision"):
+            self.assertIn(target, targets)
+            self.assertEqual(targets[target][1], "secondary", target)
+        self.assertEqual(targets["nexigen_exec"][1], "primary")
+        root = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        export_block = root.split("set(NEXIGEN_EXPORT_TARGETS", 1)[1].split(")", 1)[0]
+        for target in ("nexigen_exec", "nexigen_exec_manifest",
+                       "nexigen_exec_state_control", "nexigen_exec_supervision"):
+            self.assertIn(target, export_block)
+        cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        cmake_files.extend(sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        ownership_file = REPO_ROOT / "header-ownership.cmake"
+        if ownership_file.is_file():
+            cmake_files.append(ownership_file)
+        owner, ownership_errors = link_graph.collect_ownership(
+            REPO_ROOT, cmake_files, targets)
+        self.assertEqual(ownership_errors, [])
+        subareas = {"nexigen_exec_manifest", "nexigen_exec_state_control",
+                    "nexigen_exec_supervision"}
+        public_exec = [path for path, (target, public, file_set) in owner.items()
+                       if path.startswith("include/nexigen/exec/") and public]
+        self.assertTrue(public_exec)
+        for header in public_exec:
+            self.assertIn(owner[header][0],
+                          subareas | {"nexigen_exec", "nexigen_state_client",
+                                      "nexigen_exec_control"}, header)
+            self.assertEqual(owner[header][2], "HEADERS", header)
+
+    # @scenario quality/target-ownership#Configure baseline records the new targets
+    def test_configure_baseline_records_subarea_targets(self) -> None:
+        required_properties = {
+            "SOURCES", "INCLUDE_DIRECTORIES", "COMPILE_DEFINITIONS",
+            "COMPILE_OPTIONS", "LINK_LIBRARIES", "PRECOMPILE_HEADERS",
+        }
+        for mode in ("com", "nocom"):
+            rows = (REPO_ROOT / "tests" / "quality" / "fixtures" /
+                    f"configure-baseline-{mode}.tsv").read_text(
+                        encoding="utf-8").splitlines()
+            seen = {}
+            for line in rows:
+                if not line or line.startswith("#") or "\t" not in line:
+                    continue
+                target, _kind, prop, value = line.split("\t", 3)
+                seen.setdefault(target, {})[prop] = value
+            for target in ("nexigen_exec_manifest", "nexigen_exec_state_control",
+                           "nexigen_exec_supervision"):
+                self.assertIn(target, seen, mode)
+                for prop in required_properties:
+                    self.assertIn(prop, seen[target], f"{mode}:{target}:{prop}")
+                self.assertTrue(seen[target]["SOURCES"], f"{mode}:{target}")
+
+
 class RepositoryGateTest(unittest.TestCase):
     # @scenario wire/can-vocabulary#Link graph agrees with includes
     # @scenario wire/schema-layout#Link graph agrees with the new includes
@@ -747,6 +973,125 @@ class RepositoryGateTest(unittest.TestCase):
         self.assertEqual(ranks["canopen"], 4)
         for consumer in ("canopen", "hw", "synchro"):
             self.assertGreater(ranks[consumer], ranks["wire"])
+
+
+    # @scenario quality/link-graph#Contracts is linked by its consumers
+    def test_contracts_is_linked_by_its_consumers(self) -> None:
+        import_cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        import_cmake_files.extend(
+            sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        links: dict[str, dict[str, set[str]]] = {}
+        for path in import_cmake_files:
+            for target, dependencies in link_graph.parse_links(
+                    path.read_text(encoding="utf-8")).items():
+                merged = links.setdefault(target, {})
+                for dependency, visibilities in dependencies.items():
+                    merged.setdefault(dependency, set()).update(visibilities)
+        exec_targets = [target for target in links
+                        if target.startswith("nexigen_exec")]
+        self.assertTrue(any(
+            links[target].get("nexigen_contracts", set()) & {"PUBLIC", "INTERFACE"}
+            for target in exec_targets), exec_targets)
+        for target in ("nexigen_sm", "nexigen_phm", "nexigen_app"):
+            visibilities = links.get(target, {}).get("nexigen_contracts", set())
+            self.assertTrue(
+                visibilities & {"PUBLIC", "INTERFACE"},
+                f"{target} does not propagate nexigen_contracts: {visibilities}")
+        baseline = (REPO_ROOT / "cmake" / "link-graph-baseline.tsv").read_text(
+            encoding="utf-8")
+        self.assertFalse(any("contracts" in line for line in baseline.splitlines()
+                             if line.strip() and not line.startswith("#")))
+
+    # @scenario quality/link-graph#The recorder stays COM-free
+    def test_recorder_primary_target_stays_com_free(self) -> None:
+        import_cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        import_cmake_files.extend(
+            sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        links: dict[str, dict[str, set[str]]] = {}
+        for path in import_cmake_files:
+            for target, dependencies in link_graph.parse_links(
+                    path.read_text(encoding="utf-8")).items():
+                merged = links.setdefault(target, {})
+                for dependency, visibilities in dependencies.items():
+                    merged.setdefault(dependency, set()).update(visibilities)
+        self.assertNotIn("nexigen_com", links.get("nexigen_recorder", {}))
+        com_adapters = {target for target in links
+                        if target.startswith("nexigen_recorder")
+                        and target != "nexigen_recorder"
+                        and "nexigen_com" in links[target]}
+        self.assertTrue(com_adapters, links.keys())
+
+    # @scenario quality/link-graph#No baseline rows remain
+    def test_link_graph_baseline_is_empty_and_gate_passes(self) -> None:
+        baseline = (REPO_ROOT / "cmake" / "link-graph-baseline.tsv").read_text(
+            encoding="utf-8")
+        rows = [line for line in baseline.splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertEqual(rows, [])
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_link_graph.py"),
+             "--root", str(REPO_ROOT)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("0 baseline row(s)", result.stdout)
+
+    # @scenario quality/link-graph#The option-off build is the verification for option-off behavior
+    def test_option_off_cells_are_in_the_matrix(self) -> None:
+        manifest = (REPO_ROOT / "quality" / "test-matrix.tsv").read_text(
+            encoding="utf-8")
+        cells = {}
+        for line in manifest.splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            columns = line.split("\t")
+            cells[columns[0]] = columns[1]
+        self.assertGreaterEqual(len(cells), 8)
+        self.assertEqual(sum(1 for com in cells.values() if com == "OFF"), 4)
+        self.assertEqual(sum(1 for com in cells.values() if com == "ON"), 4)
+        for config in ("debug-nocom", "release-nocom", "tsan-nocom", "asan-nocom"):
+            self.assertEqual(cells.get(config), "OFF", config)
+
+    # @scenario quality/link-graph#Hooks run the check
+    def test_hooks_and_static_runner_run_link_graph(self) -> None:
+        for hook in (".githooks/pre-commit", ".githooks/pre-push"):
+            hook_text = (REPO_ROOT / hook).read_text(encoding="utf-8")
+            self.assertIn("scripts/run-quality-gates.sh", hook_text, hook)
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"check_link_graph"', runner)
+        validate = (REPO_ROOT / "scripts" / "validate.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("python3 cmake/check_link_graph.py", validate)
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        self.assertIn("python3 cmake/check_link_graph.py --root .", ci)
+
+    # @scenario quality/link-graph#Test suite and runner agree
+    def test_suite_and_runner_agree_on_link_graph(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = link_graph.run(
+                REPO_ROOT,
+                REPO_ROOT / "CMakeLists.txt",
+                REPO_ROOT / "cmake" / "link-targets.tsv",
+                REPO_ROOT / "cmake" / "layering.tsv",
+                REPO_ROOT / "cmake" / "link-graph-baseline.tsv",
+                link_graph._dt.date(2026, 12, 28))
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_link_graph.py"),
+             "--root", str(REPO_ROOT), "--today", "2026-12-28"],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual((code, output.getvalue()), (result.returncode, result.stdout))
+
+    # @scenario quality/link-graph#Missing interpreter is reported as skipped
+    def test_missing_interpreter_is_reported_as_skipped(self) -> None:
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "echo 'link-graph: skipped (python3 not found)'; exit 77", cmake)
+        self.assertIn(
+            "echo 'link-graph selftest: skipped (python3 not found)'; exit 77", cmake)
+        self.assertIn("SKIP_RETURN_CODE 77", cmake)
 
 
 if __name__ == "__main__":

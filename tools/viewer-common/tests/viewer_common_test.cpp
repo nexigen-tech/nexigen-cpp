@@ -6,6 +6,7 @@
 // the pane descriptor and process CPU-time sampling.
 #include <cstdint>
 #include <cstdio>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -50,6 +51,7 @@ void test_trigger_vocabulary() {
     EcoTrigger decoded = EcoTrigger::None;
     nexigen::viewer::from_json(encoded, decoded);
     NX_CHECK(decoded == EcoTrigger::Storm);
+    // @scenario quality/viewer-common#Hostile enum JSON is ignored
     nexigen::viewer::from_json(nlohmann::json{7}, decoded);
     NX_CHECK(decoded == EcoTrigger::Storm);
 
@@ -189,6 +191,40 @@ void test_guard_edge_transitions() {
     NX_CHECK(middle.observe(2'000'000ULL, 900'000ULL, 0U) == ResourceMode::Normal);
 }
 
+// @scenario quality/viewer-common#Enum names round-trip through text, formatter and JSON
+void test_enum_serialization_contract() {
+    using nexigen::viewer::EcoTrigger;
+    using nexigen::viewer::ResourceMode;
+    constexpr EcoTrigger triggers[] = {EcoTrigger::None, EcoTrigger::Cpu, EcoTrigger::Storm,
+                                       EcoTrigger::Both};
+    for (const EcoTrigger value : triggers) {
+        const auto name = nexigen::viewer::to_string(value);
+        EcoTrigger parsed = EcoTrigger::None;
+        NX_CHECK(nexigen::viewer::from_string(name, parsed));
+        NX_CHECK(parsed == value);
+        NX_CHECK(std::format("{}", value) == name);
+        const nlohmann::json encoded = value;
+        NX_CHECK(encoded.get<std::string>() == name);
+        EcoTrigger decoded = EcoTrigger::Both;
+        nexigen::viewer::from_json(encoded, decoded);
+        NX_CHECK(decoded == value);
+    }
+    constexpr ResourceMode modes[] = {ResourceMode::Normal, ResourceMode::Eco};
+    for (const ResourceMode value : modes) {
+        const auto name = nexigen::viewer::to_string(value);
+        ResourceMode parsed = ResourceMode::Eco;
+        NX_CHECK(nexigen::viewer::from_string(name, parsed));
+        NX_CHECK(parsed == value);
+        NX_CHECK(std::format("{}", value) == name);
+        const nlohmann::json encoded = value;
+        NX_CHECK(encoded.get<std::string>() == name);
+        ResourceMode decoded = ResourceMode::Normal;
+        nexigen::viewer::from_json(encoded, decoded);
+        NX_CHECK(decoded == value);
+    }
+}
+
+// @scenario quality/viewer-common#Shared pane descriptor stays GUI-free
 void test_pane_spec() {
     const nexigen::viewer::PaneSpec empty{};
     NX_CHECK(empty.label.empty());
@@ -216,6 +252,7 @@ int main() {
     test_storm_and_both();
     test_recompute_gate();
     test_guard_edge_transitions();
+    test_enum_serialization_contract();
     test_pane_spec();
     test_process_cpu_ns();
     std::printf("viewer-common tests: %d checks, %d failed\n", g_checks, g_failures);

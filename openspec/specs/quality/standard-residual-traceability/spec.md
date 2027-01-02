@@ -21,7 +21,7 @@ with zero unbound standard scenarios.
 #### Scenario: All fourteen residual standard capabilities bind every scenario
 
 - **WHEN** the closure check computes the baseline residual standard inventory from specs, the risk registry and the scenario map
-- **THEN** all 14 capabilities have `bound == total` (250/250), floor `100.0`, zero unbound scenarios, and `tier:standard` reports `100.00 %` (2 154/2 154 after guardrail scenarios)
+- **THEN** all 14 capabilities have `bound == total` (250/250), floor `100.0`, zero unbound scenarios, and `tier:standard` reports `100.00 %` with every standard capability fully bound at floor `100.0`
 
 #### Scenario: Baseline residual inventory is completely closed
 

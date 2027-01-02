@@ -61,43 +61,31 @@ under `src/` SHALL be satisfied by any link of the module's targets, as before.
 
 ### Requirement: The install surface is the public file sets
 
-The project SHALL install exactly the union of the targets' public header file sets under
-`<prefix>/<includedir>/nexigen/`, and SHALL NOT install a header that belongs to a private
-file set or is marked internal.
+The project SHALL install the public header file sets of its targets plus exactly the `both`/`com_only` definitions-support rows from `cmake/definitions-support.tsv` (ADR 0051). A private-file-set or internal header SHALL NOT be installed, and the installed tree SHALL pass `tests/packaging/smoke_test.sh`.
 
 #### Scenario: Detail headers are not installed
 
 - **WHEN** `cmake --install` runs
-- **THEN** no header from a private file set or marked internal appears under
-  `<prefix>/include/nexigen/*/detail/`
+- **THEN** only the registry rows allowed for the COM mode appear under `<prefix>/include/nexigen/*/detail/`, and no private or internal header is installed
 
 #### Scenario: Public headers are installed from the file sets
 
 - **WHEN** a target's public file set gains a header
 - **THEN** that header appears in the installed tree without editing the install rules
 
-**Accepted transition (2026-12-11).** The installed header set is the union of the public
-file sets, but 54 public headers still include their own `detail/` headers and therefore do
-not compile from the installed tree. `tests/packaging/smoke_test.sh` is expected to stay
-red until `install-public-surface` promotes those headers. This change records that
-regression as accepted: it does not install internals or add a `PATTERN` exception to make
-the smoke test pass.
-
 ### Requirement: A module may be reorganized inside its rank
 
-A module's headers and sources MAY move into subdirectories of the module without changing
-its rank or its module name. A moved public header SHALL leave a marked forwarding shim at
-its old path, and repository code SHALL use the new path.
+A module's headers and sources MAY move into subdirectories of the module without changing its rank or its module name. A moved public header SHALL leave a marked forwarding shim at its old path, and repository code SHALL use the new path.
 
 #### Scenario: A subdivision keeps the rank
 
-- **WHEN** `exec/suite_manifest.hpp` moves to `exec/suite/manifest.hpp`
-- **THEN** `cmake/layering.tsv` is unchanged, the layering gate passes, and the old path is a shim
+- **WHEN** a public header moves into a subdirectory of its module and its old path holds a marked forwarding shim
+- **THEN** `cmake/layering.tsv` is unchanged, the layering gate passes with the shim within budget, and only `tests/contracts/shim_compat_test.cpp` may include it
 
 #### Scenario: Internal code follows the new path
 
-- **WHEN** the layering and ownership checks scan the tree after a move
-- **THEN** no repository file includes the shim, only the compatibility test does
+- **WHEN** the layering gate scans repository code that includes the moved header and a non-compatibility file that includes the shim
+- **THEN** the new-path include passes while the shim include exits non-zero naming the shim path and offending file
 
 ### Requirement: The build system is defined per module
 

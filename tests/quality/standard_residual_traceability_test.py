@@ -366,7 +366,7 @@ class StandardResidualTraceabilityTest(unittest.TestCase):
         self.assertGreater(standard_total, 0)
         self.assertEqual(standard_bound, standard_total)
         self.assertEqual(truncated_share(standard_bound, standard_total), 100.0)
-        self.assertIn(standard_total, (2134, 2154))
+        self.assertIn(standard_total, (2134, 2154, 2174))
 
     # @scenario quality/standard-residual-traceability#Baseline residual inventory is completely closed
     def test_baseline_residual_inventory_is_completely_closed(self) -> None:

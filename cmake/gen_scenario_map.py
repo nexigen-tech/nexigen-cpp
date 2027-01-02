@@ -167,6 +167,38 @@ def tool_local_annotation_sources(root: Path, index: "CMakeIndex") -> list[Path]
     return found
 
 
+REGISTERED_EXTRA_ROOTS = ("cmake/", "scripts/")
+
+
+def registered_command_annotation_sources(root: Path,
+                                          index: "CMakeIndex") -> list[Path]:
+    """Registered gate selftests and benchmark test sources outside the fixed roots.
+
+    CTest commands directly run gate scripts under `cmake/` and `scripts/`
+    (`--self-test`), and the benchmark test executables own their test sources
+    under `benchmarks/**/tests/`. Those files are scanned only when a
+    registered CTest owner references them through `CMakeIndex.path_tests` or
+    `CMakeIndex.source_tests`. The scanner itself is skipped because its
+    self-test embeds literal annotation-shaped fixture strings.
+    """
+    existing = [base.resolve() for base in annotation_roots(root)]
+    candidates = set(index.source_tests) | set(index.path_tests)
+    found: list[Path] = []
+    for relative in sorted(candidates):
+        if relative == "cmake/gen_scenario_map.py":
+            continue
+        if not (relative.startswith(REGISTERED_EXTRA_ROOTS) or
+                (relative.startswith("benchmarks/") and "/tests/" in relative)):
+            continue
+        path = (root / relative).resolve()
+        if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
+            continue
+        if any(path == base or base in path.parents for base in existing):
+            continue
+        found.append(path)
+    return found
+
+
 def annotations(root: Path,
                 index: "CMakeIndex | None" = None) -> list[tuple[str, str, str, int]]:
     if index is None:
@@ -179,6 +211,7 @@ def annotations(root: Path,
                 continue
             sources.append(path.resolve())
     sources.extend(tool_local_annotation_sources(root, index))
+    sources.extend(registered_command_annotation_sources(root, index))
     found: list[tuple[str, str, str, int]] = []
     for path in sources:
         for number, line in enumerate(
@@ -1786,6 +1819,7 @@ def self_test() -> int:
         _test_gate_failures(root, ratchet_path, valid_rows)
         _test_ci_evidence(root, traceability)
         _test_tool_local_scanning(root, risk_path, traceability)
+        _test_registered_command_scanning(root, risk_path, traceability)
         print("scenario map self-test: resolution, locks, evidence and ratchet checked")
         return 0
 
@@ -2000,6 +2034,59 @@ def _test_tool_local_scanning(root: Path, risk_path: Path,
     for path in (unique, shared, production, unregistered):
         path.unlink()
     demo_cmake.write_text(saved_cmake, encoding="utf-8")
+    (spec_dir / "spec.md").unlink()
+    spec_dir.rmdir()
+    risk_path.write_text(saved_risk, encoding="utf-8")
+    traceability.write_text(saved_traceability, encoding="utf-8")
+
+
+def _test_registered_command_scanning(root: Path, risk_path: Path,
+                                      traceability: Path) -> None:
+    capability = "demo/gate"
+    names = ["Gate selftest binds", "Scanner source ignored"]
+    spec_dir = root / SPEC_ROOT / capability
+    spec_dir.mkdir(parents=True)
+    headings = "".join(f"#### Scenario: {name}\n" for name in names)
+    (spec_dir / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
+    (root / "cmake").mkdir(parents=True, exist_ok=True)
+    gate = root / "cmake" / "check_demo.py"
+    gate.write_text(
+        "# @scenario demo/gate#Gate selftest binds\n"
+        "print('ok')\n", encoding="utf-8")
+    scanner = root / "cmake" / "gen_scenario_map.py"
+    scanner.write_text(
+        "# @scenario demo/gate#Scanner source ignored\n", encoding="utf-8")
+    tests_cmake = root / "tests" / "CMakeLists.txt"
+    saved_cmake = tests_cmake.read_text(encoding="utf-8")
+    tests_cmake.write_text(
+        saved_cmake +
+        "add_test(NAME nexigen_demo_gate_selftest COMMAND python3 "
+        "${CMAKE_SOURCE_DIR}/cmake/check_demo.py --self-test)\n"
+        "add_test(NAME nexigen_demo_scanner_selftest COMMAND python3 "
+        "${CMAKE_SOURCE_DIR}/cmake/gen_scenario_map.py --self-test)\n",
+        encoding="utf-8")
+    saved_risk = risk_path.read_text(encoding="utf-8")
+    risk_path.write_text(
+        saved_risk + f"{capability}\tstandard\t0.0\tfixture risk reason\n",
+        encoding="utf-8")
+    saved_traceability = traceability.read_text(encoding="utf-8")
+    traceability.write_text(
+        saved_traceability +
+        f"{capability}\tnexigen_demo_gate_selftest,nexigen_demo_scanner_selftest\t\n",
+        encoding="utf-8")
+    rows, errors, _share, _stats, _ratchet = evaluate(
+        root, check=False, today=FIXTURE_TODAY)
+    owners = {(row[0], row[1]): (row[2], row[3]) for row in rows}
+    if owners.get((capability, "Gate selftest binds")) != (
+            "nexigen_demo_gate_selftest", "cmake/check_demo.py"):
+        print(f"self-test FAILED: registered gate selftest not bound: {owners}")
+        raise SystemExit(1)
+    if (capability, "Scanner source ignored") in owners:
+        print(f"self-test FAILED: scanner source fixture was scanned: {owners}")
+        raise SystemExit(1)
+    gate.unlink()
+    scanner.unlink()
+    tests_cmake.write_text(saved_cmake, encoding="utf-8")
     (spec_dir / "spec.md").unlink()
     spec_dir.rmdir()
     risk_path.write_text(saved_risk, encoding="utf-8")

@@ -1,3 +1,37 @@
+## Unreleased — close-low-tier-quality-traceability
+
+- **Quality low-tier traceability closure (ADR 0147):** bound all 371 residual
+  scenarios of the 20 quality low-tier capabilities (434/434 = 100.00 %
+  pre-archive, 436/436 after the guardrail scenarios archive) with an
+  assertion-level semantic audit (167 existing-test annotations, 204 focused
+  test scenarios); raised all 20 risk rows to floor `100.0` with current `N/N`
+  reasons and ratcheted global floors to 91.48 % (5 446 / 5 953), decreasing
+  the remaining low residual to 507 without changing `tier:low` target-100
+  rejection.
+- **Owner resolution and minimal gate fixes:** `cmake/gen_scenario_map.py`
+  scans registered gate/script/benchmark tests; `cmake/Coverage.cmake` fails
+  closed on a missing active `coverage.module` row; `check_build_budget.py`
+  reports header/cpp counts in `header_ratio` violations; no-Python skip entries
+  cover the layering gate; explicit MODIFIED deltas correct confirmed drift in
+  `quality/target-ownership`, `quality/coverage`, `quality/json-out-of-line`,
+  `quality/code-structure` and `quality/definition-of-done`, and
+  `quality/standard-residual-traceability` removes stale `2 154/2 154` wording.
+- **Shared guardrail and records:** added `quality/low-tier-traceability`
+  (5 requirements / 20 scenarios), `quality/definition-of-done` low-tier delta
+  (1 / 2) and `tests/quality/low_tier_traceability_test.py` (22 annotations,
+  both Python CTest branches, `LABELS "quality"`, timeout 300,
+  `SKIP_RETURN_CODE 77`); refreshed ADR 0147/index, active docs, generated
+  facts/summary, paired Russian docs and sequential verification evidence.
+- **Archive closeout:** synced all seven delta specs to the main specs and
+  archived the change as `2027-01-02-close-low-tier-quality-traceability`;
+  added the `quality/low-tier-traceability` `standard`/`100.0` (20/20) risk
+  and traceability rows, updated `quality/definition-of-done` to 89/89, and
+  ratcheted post-archive floors to global `91.51 %` (5 468 / 5 975),
+  `tier:standard` `100.0/100.0` (2 174 / 2 174), `tier:low` `53.99`
+  (595 / 1 102) and critical `100.0/100.0/2027-12-31`; recorded 110
+  archive-closeout ledger snapshots (3 462 → 3 572), refreshed facts to
+  18/534/480/54/276/22/253/1 940/5 975/146/442 and regenerated paired docs.
+
 ## Unreleased — close-standard-residual-traceability
 
 - **Standard residual traceability closure (ADR 0146):** bound all 250 residual

@@ -39,7 +39,7 @@ STALE_21 = {
     "metrics/policy-enums": ("standard", "100.0"),
     "metrics/snapshot-format": ("standard", "100.0"),
     "phm/observability": ("standard", "100.0"),
-    "quality/public-surface": ("low", "30.76"),
+    "quality/public-surface": ("low", "100.0"),
     "tracing/com-trace-sink": ("standard", "100.0"),
     "tracing/tracing-settings": ("standard", "100.0"),
 }
@@ -293,11 +293,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 251)
+        self.assertEqual(len(baseline), 252)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 98, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 99, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -458,8 +458,8 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-                "capabilities": "252", "requirements": "1934", "scenarios": "5953",
-                "adrs": "145", "archived_changes": "441"})
+                "capabilities": "253", "requirements": "1940", "scenarios": "5975",
+                "adrs": "146", "archived_changes": "442"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

@@ -189,17 +189,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 252 |
-| `risk_tiers` | critical=103;standard=99;low=50 |
-| `traceability_bound_total` | 5 075 / 5 953 |
-| `traceability_share_pct` | 85.25 |
-| `traceability_floor_pct` | 85.25 |
-| `traceability_residual` | 878 |
+| `risk_rows` | 253 |
+| `risk_tiers` | critical=103;standard=100;low=50 |
+| `traceability_bound_total` | 5 468 / 5 975 |
+| `traceability_share_pct` | 91.51 |
+| `traceability_floor_pct` | 91.51 |
+| `traceability_residual` | 507 |
 | `module_floor_measured` | app=92.59/92.59;recorder=100.00/100.00;tracing=97.72/97.73;com=100.00/100.00;core=94.60/94.60;canopen=100.00/100.00;exec=100.00/100.00;metrics=95.93/95.94;logging=100.00/100.00;chrono=100.00/100.00;hw=68.91/68.92;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=100.00/100.00/-/100.00;low=20.18/20.18/-/20.18 |
-| `scenario_map_rows` | 5 075 |
-| `scenario_map_unique_annotations` | 5 075 |
-| `scenario_headings_unique` | 5 953 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=100.00/100.00/-/100.00;low=53.99/53.99/-/53.99 |
+| `scenario_map_rows` | 5 468 |
+| `scenario_map_unique_annotations` | 5 468 |
+| `scenario_headings_unique` | 5 975 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -261,10 +261,25 @@ The 14 remaining baseline residual standard capabilities are closed at 100 %
 (ADR 0146): all 250 residual scenarios (381/381 total scenarios across those
 capabilities) are bound, risk floors are `100.0`, and `tier:standard` is
 closed at 100.00 % with floor/target `100.0/100.0` under the closed-standard
-policy; after archive the 22 guardrail scenarios are bound (5 075 / 5 953 = 85.25 %,
-`tier:standard` 2 154 / 2 154 = 100.00 %, `tier:low` 222 / 1 100 = 20.18 %) with
-global/standard/low floors ratcheted to `85.25 / 100.0 / 20.18` and
-`quality/definition-of-done` at `36.78`.
+policy; its archive closeout recorded the 22 guardrail scenarios bound then
+(`5 075 / 5 953 = 85.25 %`, `tier:standard` 2 154 / 2 154 = 100.00 %,
+`tier:low` 222 / 1 100 = 20.18 %) with global/standard/low floors
+`85.25 / 100.0 / 20.18` and `quality/definition-of-done` at `36.78`; the
+quality closure below supersedes those totals.
+The 20 baseline quality low-tier capabilities are closed at 100 % (ADR 0147):
+all 371 residual scenarios are bound (quality low-tier 434/434 = 100.00 %
+pre-archive and 436/436 after the guardrail scenarios archive), all 20 risk
+rows plus the new `quality/low-tier-traceability` standard guardrail row
+(20/20) record floor `100.0` with current `N/N scenarios bound` reasons
+referencing ADR 0147, `quality/definition-of-done` is 89/89, and global /
+`tier:standard` / `tier:low` floors are ratcheted to their truncated measured
+shares (`91.51`, `100.0`, `53.99`; low remains floor-only below 100 % target).
+`tests/quality/low_tier_traceability_test.py` (22 annotations, both Python
+CTest branches as `nexigen_low_tier_traceability_test`) proves the repository
+closure state, report/floors invariants and fail-closed annotation, owner,
+floor and low-target fixtures; the remaining 507 low-tier scenarios stay
+outside this wave.
+
 Remaining partially bound capabilities are low-tier (`logview/presentation`,
 examples, viewers and quality-tooling rows); `canopen/observability` and
 `core/thread-management` are closed with the critical tier.
@@ -617,10 +632,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 3 352-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108 + 109 + 109` final
-closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145/0146), freezes pre-existing archives with a
+unknown/preflight successors, checks the 3 572-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108 + 109 + 109 + 110 + 110` final
+closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145/0146/0147), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144/0145/0146 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144/0145/0146/0147 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -943,7 +958,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation/archive closeout adds 214 snapshots (2 704 → 2 918) the `decompose-tool-monoliths-wave2` implementation closeout adds 108 snapshots (2 918 → 3 026) and its archive closeout adds 108 snapshots (3 026 → 3 134), the `close-standard-residual-traceability` implementation closeout adds 109 snapshots (3 134 → 3 243) and its archive closeout adds 109 snapshots (3 243 → 3 352), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation/archive closeout adds 214 snapshots (2 704 → 2 918) the `decompose-tool-monoliths-wave2` implementation closeout adds 108 snapshots (2 918 → 3 026) and its archive closeout adds 108 snapshots (3 026 → 3 134), the `close-standard-residual-traceability` implementation closeout adds 109 snapshots (3 134 → 3 243) and its archive closeout adds 109 snapshots (3 243 → 3 352) the `close-low-tier-quality-traceability` implementation closeout adds 110 snapshots (3 352 → 3 462) and its archive closeout adds 110 snapshots (3 462 → 3 572), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and

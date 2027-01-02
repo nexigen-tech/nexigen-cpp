@@ -94,17 +94,17 @@ After refactoring, every test function in `tests/` SHALL have complexity at most
 
 ### Requirement: Cold-path serialization of compiled modules is built once
 
-For every module built as a compiled library, a non-template, non-`constexpr` public definition that requires no inlining — in particular cold-path `to_string`, `to_json` and `from_json` bodies of configuration and manifest types — SHALL be defined in the module's `src/<module>/` directory rather than inline in its public header. Template code, `constexpr` code, hot-path inline functions, `std::formatter` specializations and the header-only `nexigen::core` interface target are exempt.
+A non-template, non-`constexpr` public definition that needs no inlining — in particular cold-path `to_string`, `to_json` and `from_json` bodies of configuration and manifest types — SHALL be defined in the module's `src/<module>/` directory rather than inline in its public header. Templates, `constexpr` code, hot-path inline functions, `std::formatter` specializations and documented vocabulary descriptors remain exempt.
 
 #### Scenario: Audit finds no eligible header definition
 
 - **WHEN** the maintainability audit is run over the public headers of the compiled modules
-- **THEN** it reports no cold-path serialization definition that is eligible to be compiled out of line and still resides in a header
+- **THEN** it reports no cold-path serialization definition eligible to be compiled out of line and still residing in a header
 
 #### Scenario: Header-only core stays header-only
 
 - **WHEN** `nexigen::core` is inspected
-- **THEN** it remains an interface target with no new object files and no new mandatory source file
+- **THEN** its core library stays compiled as documented by ADR 0031, with the JSON vocabulary definitions out of line in `src/core/`, while template and hot-path helpers stay header-inline and no public cold-path body is added
 
 #### Scenario: Consumers still link and round-trip
 

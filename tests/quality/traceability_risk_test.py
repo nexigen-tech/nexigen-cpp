@@ -241,6 +241,18 @@ class TraceabilityRiskTest(unittest.TestCase):
                             result.stdout + result.stderr)
         self.assertIn("tier:standard target must be below 100.00%",
                       result.stdout)
+        closed = self.fixture(
+            risk=RISK_HEADER + "core/result\tstandard\t100.0\tfixture reason\n")
+        closed.write("tests/core/core_test.cpp", ALL_BOUND)
+        closed_result = self.generated_check(closed, [
+            "traceability.scenario\t-\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:standard\t100.0\t100.0\t-\t-",
+        ])
+        self.assertEqual(closed_result.returncode, 0,
+                         closed_result.stdout + closed_result.stderr)
+        self.assertIn("tier:standard 100.00%", closed_result.stdout)
+        self.assertNotIn("tier:standard target must be below 100.00%",
+                         closed_result.stdout)
 
     def test_low_tier_cannot_target_100(self) -> None:
         fixture = self.fixture()

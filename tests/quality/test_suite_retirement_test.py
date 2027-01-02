@@ -390,11 +390,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 276,
     "cli_tools": 22,
-    "capabilities": 252,
-    "requirements": 1934,
-    "scenarios": 5953,
-    "adrs": 145,
-    "archived_changes": 441,
+    "capabilities": 253,
+    "requirements": 1940,
+    "scenarios": 5975,
+    "adrs": 146,
+    "archived_changes": 442,
 }
 
 
@@ -738,6 +738,7 @@ def test_new_files_stay_under_directories_and_limit() -> None:
 def test_cmake_wiring_preserves_executables_and_ctest_names() -> None:
     cmake = read("tests/CMakeLists.txt")
     logview_cmake = read("tools/nexigen-logview/CMakeLists.txt")
+    # @scenario quality/code-structure#Registered test names are preserved
     assert cmake_wiring_is_valid(cmake, logview_cmake)
     with tempfile.TemporaryDirectory(prefix="nexigen-retire-cmake-") as tmp:
         root = Path(tmp)
@@ -923,6 +924,7 @@ def test_no_production_public_or_fact_drift() -> None:
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged
 def test_assertions_and_test_counts_unchanged() -> None:
     valid, reason = split_assertions_are_valid()
+    # @scenario quality/code-structure#Assertions are not dropped
     assert valid, reason
     # The single phm allocation trap remains in phm_test.cpp.
     phm_main = read(SPLIT_GROUPS["phm"][0] + SPLIT_GROUPS["phm"][2][0])

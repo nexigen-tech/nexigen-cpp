@@ -116,6 +116,7 @@ class TidyGateTest(unittest.TestCase):
 
     # --- Requirement: the analyzer version is pinned and enforced ----------
 
+    # @scenario quality/tidy-baseline#A different analyzer fails before analysis
     def test_wrong_analyzer_fails_before_analysis(self) -> None:
         os.environ["TIDY_STUB_VERSION"] = WRONG
         self.write_baseline([("src/a.cpp", CHECK, 1, "2027-03-31")])
@@ -128,6 +129,7 @@ class TidyGateTest(unittest.TestCase):
         self.assertEqual(self.analysis_calls(), [],
                          "the gate must not analyze under a wrong analyzer")
 
+    # @scenario quality/tidy-baseline#The pinned analyzer runs
     def test_pinned_analyzer_runs_and_reports_totals(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 1, "2027-03-31")])
         self.emit.write_text(f"3\t{CHECK}\n", encoding="utf-8")
@@ -142,6 +144,7 @@ class TidyGateTest(unittest.TestCase):
 
     # --- Requirement: accepted findings are counted per path and check ------
 
+    # @scenario quality/tidy-baseline#A line shift does not change acceptance
     def test_line_shift_does_not_change_acceptance(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 2, "2027-03-31")])
         self.emit.write_text(f"3\t{CHECK}\n9\t{CHECK}\n", encoding="utf-8")
@@ -151,6 +154,7 @@ class TidyGateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/tidy-baseline#Duplicate rows are rejected
     def test_duplicate_rows_are_rejected(self) -> None:
         row = ("src/a.cpp\tbugprone-use-after-move\t1\t2027-03-31\t"
                "bugprone-review; ADR 0041\n")
@@ -162,6 +166,7 @@ class TidyGateTest(unittest.TestCase):
 
     # --- Requirements: growth fails, the baseline is shrink-only -----------
 
+    # @scenario quality/tidy-baseline#One new finding fails
     def test_one_new_finding_fails_with_both_counts(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 1, "2027-03-31")])
         self.emit.write_text(f"3\t{CHECK}\n4\t{CHECK}\n", encoding="utf-8")
@@ -171,6 +176,7 @@ class TidyGateTest(unittest.TestCase):
                       "(2 observed, 1 accepted)", output)
         self.assertIn("largest growth rows:", output)
 
+    # @scenario quality/tidy-baseline#A fixed finding leaves a stale row
     def test_shortfall_fails_as_a_stale_row(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 2, "2027-03-31")])
         self.emit.write_text(f"3\t{CHECK}\n", encoding="utf-8")
@@ -180,6 +186,7 @@ class TidyGateTest(unittest.TestCase):
                       "(1 observed, 2 accepted); shrink or delete the row", output)
         self.assertIn("largest stale rows:", output)
 
+    # @scenario quality/tidy-baseline#A disappeared file leaves a stale row
     def test_absent_finding_fails_as_a_row_to_delete(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 1, "2027-03-31")])
         code, output = self.run_gate()
@@ -187,6 +194,7 @@ class TidyGateTest(unittest.TestCase):
         self.assertIn("stale row src/a.cpp bugprone-use-after-move "
                       "(0 observed, 1 accepted); delete the row", output)
 
+    # @scenario quality/tidy-baseline#An expired row fails
     def test_expired_row_fails(self) -> None:
         self.write_baseline([("src/a.cpp", CHECK, 1, "2000-01-01")])
         self.emit.write_text(f"3\t{CHECK}\n", encoding="utf-8")
@@ -197,6 +205,7 @@ class TidyGateTest(unittest.TestCase):
 
     # --- Requirement: regeneration is explicit and reproducible -------------
 
+    # @scenario quality/tidy-baseline#Write mode reports what it wrote
     def test_write_mode_reports_and_writes_counted_rows(self) -> None:
         self.emit.write_text(f"3\t{CHECK}\n33\t{CHECK}\n", encoding="utf-8")
         self.baseline.write_text("", encoding="utf-8")
@@ -208,6 +217,7 @@ class TidyGateTest(unittest.TestCase):
             TABLE_HEADER + "src/a.cpp\tbugprone-use-after-move\t2\t2027-03-31\t"
             "bugprone-review; ADR 0041\n")
 
+    # @scenario quality/tidy-baseline#Write mode still enforces the pin
     def test_write_mode_refuses_a_mismatch_and_keeps_the_baseline(self) -> None:
         os.environ["TIDY_STUB_VERSION"] = WRONG
         original = TABLE_HEADER
@@ -237,6 +247,37 @@ class TidyGateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
         self.assertIn("parsed 1 precompiled header(s) from source", output)
+
+
+    # @scenario quality/tidy-baseline#An unknown reason family is rejected
+    def test_unknown_reason_family_is_rejected(self) -> None:
+        text = (TABLE_HEADER +
+                "src/a.cpp\tbugprone-use-after-move\t1\t2027-03-31\t"
+                "accepted at the release-bar introduction\n")
+        _entries, errors = tidy.load_entries(text)
+        self.assertTrue(any("unknown reason family" in error for error in errors), errors)
+        self.assertTrue(any("analyzer-review; ADR 0041" in error for error in errors),
+                        errors)
+        self.assertTrue(any("bugprone-review; ADR 0041" in error for error in errors),
+                        errors)
+
+    # @scenario quality/tidy-baseline#CI and the documented command agree
+    def test_ci_and_documented_command_agree_on_pin(self) -> None:
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        docs = (REPO_ROOT / "docs" / "agents" / "quality-gates.md").read_text(
+            encoding="utf-8")
+        toolchain = (REPO_ROOT / "cmake" / "tidy-toolchain.txt").read_text(
+            encoding="utf-8")
+        self.assertIn("pip", ci)
+        self.assertIn("clang-tidy==19.1.0.1", ci)
+        self.assertIn("pip install clang-tidy==19.1.0.1", docs)
+        self.assertIn("clang-tidy\t19.1.0.1\tLLVM version 19.1.0", toolchain)
+        packages, errors = tidy.load_toolchain(toolchain)
+        self.assertEqual(errors, [])
+        self.assertEqual(packages["clang-tidy"], ("19.1.0.1", "LLVM version 19.1.0"))
+        self.assertIn("check_tidy.py --self-test", ci)
+        self.assertIn("scripts/validate.sh --tier tidy", docs)
 
 
 if __name__ == "__main__":

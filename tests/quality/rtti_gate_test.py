@@ -44,6 +44,7 @@ class SourceScanTest(unittest.TestCase):
         )
 
     def test_each_forbidden_token_is_reported_with_path_and_line(self) -> None:
+        # @scenario quality/definition-of-done#Production code cannot use RTTI constructs
         samples = {
             "typeid": "void f() { (void)typeid(int); }\n",
             "dynamic_cast": "void f(void* p) { (void)dynamic_cast<int*>(p); }\n",
@@ -112,6 +113,8 @@ class SourceScanTest(unittest.TestCase):
                    "void f() { (void)typeid(int); }\n")
         self.write("other/ignored.cpp", "void f() { (void)typeid(int); }\n")
         paths = sorted(path for path, _, _ in rtti.scan_sources(self.root))
+        # @scenario quality/definition-of-done#Tests may opt in only for ABI pins
+        self.assertNotIn("tests/test.cpp", paths)
         self.assertEqual(paths, [
             "benchmarks/bench/main.cpp",
             "examples/mod/main.cpp",
@@ -197,7 +200,15 @@ class CompileCommandModeTest(unittest.TestCase):
                                  "--expect-rtti", "ON")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("checked 6 project translation unit(s)", result.stdout)
+        # @scenario quality/definition-of-done#COM build uses one RTTI mode
         self.assertIn("expected mode ON (-frtti)", result.stdout)
+        optimizations = (REPO_ROOT / "cmake" / "Optimizations.cmake").read_text(
+            encoding="utf-8")
+        self.assertIn("if(NEXIGEN_ENABLE_COM)", optimizations)
+        self.assertIn("target_compile_options(${target_name} INTERFACE -frtti)",
+                      optimizations)
+        self.assertIn("target_compile_options(${target_name} INTERFACE -fno-rtti)",
+                      optimizations)
 
         self.write_entries([self.entry("src/a.cpp", ["-fno-rtti"])])
         checked, violations = rtti.check_compile_commands(self.db, self.root, "OFF")
@@ -208,6 +219,7 @@ class CompileCommandModeTest(unittest.TestCase):
                                  "--expect-rtti", "OFF")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("checked 1 project translation unit(s)", result.stdout)
+        # @scenario quality/definition-of-done#COM-free build enforces no RTTI
         self.assertIn("expected mode OFF (-fno-rtti)", result.stdout)
 
     def test_command_form_and_relative_file_paths_work(self) -> None:
@@ -319,6 +331,30 @@ class CompileCommandModeTest(unittest.TestCase):
                                        "--compile-commands", str(self.db))
         self.assertEqual(missing_mode.returncode, 2)
         self.assertIn("--compile-commands requires --expect-rtti", missing_mode.stderr)
+
+
+class RttiDocumentationTest(unittest.TestCase):
+    # @scenario quality/definition-of-done#Documentation and OpenSpec agree with the build
+    def test_docs_and_openspec_state_the_build_mode_rtti_policy(self) -> None:
+        documents = (
+            "docs/architecture.md",
+            "docs/project-brief.md",
+            "docs/project-overview.md",
+            "docs/project-overview-rus.md",
+            "docs/agents/architecture-rules.md",
+            "README.md",
+            "docs/agents/quality-gates.md",
+            "docs/adr/0048-com-rtti-mode.md",
+            "openspec/config.yaml",
+        )
+        for relative in documents:
+            text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+            lowered = text.lower()
+            self.assertIn("-fno-rtti", text, relative)
+            self.assertIn("-frtti", text, relative)
+            self.assertIn("iceoryx2", lowered, relative)
+            self.assertIn("production", lowered, relative)
+            self.assertIn("rtti", lowered, relative)
 
 
 class SelfTestEntryTest(unittest.TestCase):

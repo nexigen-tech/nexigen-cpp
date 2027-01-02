@@ -62,6 +62,7 @@ void test_frame_json_round_trip() {
 
     LogFrame restored{};
     from_json(document, restored);
+    // @scenario quality/code-structure#Existing tests pass unchanged
     NX_CHECK(same_frame(source, restored));
     NX_CHECK(restored.payload_text() == "axis saturated");
     NX_CHECK(restored.app_id_text() == "hil-telemetry");

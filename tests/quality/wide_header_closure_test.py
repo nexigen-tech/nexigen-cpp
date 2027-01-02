@@ -295,8 +295,8 @@ class WideHeaderClosureTest(unittest.TestCase):
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
-            "capabilities": 252, "requirements": 1934, "scenarios": 5953,
-            "adrs": 145, "archived_changes": 441,
+            "capabilities": 253, "requirements": 1940, "scenarios": 5975,
+            "adrs": 146, "archived_changes": 442,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -455,7 +455,7 @@ class WideHeaderClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 252)
+                                  if l and not l.startswith("#")]), 253)
         else:
             spec = (ROOT / "openspec/changes/close-wide-header-closures/specs"
                     / CAPABILITY / "spec.md")

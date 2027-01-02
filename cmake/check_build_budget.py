@@ -431,7 +431,9 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date,
     value, headers, cpp = ratio(root, graph)
     ratio_text = f"{value:.4f}".rstrip("0").rstrip(".")
     enforce_shrink_only("header_ratio", value, budget.get("header_ratio"), today,
-                        "header ratio", ratio_text, errors, 1e-3)
+                        "header ratio",
+                        f"{ratio_text} ({headers} headers / {cpp} cpp)",
+                        errors, 1e-3)
 
     share, reaching, surface = json_reach_share(root, graph)
     enforce_shrink_only("json_reach_share", share, budget.get("json_reach_share"), today,

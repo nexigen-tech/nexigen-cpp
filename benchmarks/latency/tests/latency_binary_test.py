@@ -69,6 +69,7 @@ def check_pin_failure(binary: Path, directory: Path) -> bool | None:
     if output.exists():
         print("pin test FAILED: a refused pin wrote an artifact")
         return False
+    # @scenario quality/latency#A denied pin fails the run
     print("pin test: refused affinity exits non-zero and writes no artifact")
     return True
 
@@ -76,6 +77,7 @@ def check_pin_failure(binary: Path, directory: Path) -> bool | None:
 def check_com(binary: Path, directory: Path, com_enabled: bool) -> bool:
     result = run(binary, directory)
     output = directory / "latency.tsv"
+    # @scenario quality/latency#A pinned run writes one row per scenario
     if com_enabled:
         if result.returncode != 0:
             print(f"com test FAILED: a COM build exited {result.returncode}: {result.stderr!r}")
@@ -86,6 +88,7 @@ def check_com(binary: Path, directory: Path, com_enabled: bool) -> bool:
             return False
         print("com test: a COM build wrote the header and five scenario rows")
         return True
+    # @scenario quality/latency#A scenario without its build option fails the run
     if result.returncode != 2:
         print(f"com test FAILED: a COM-free build exited {result.returncode}, not 2")
         return False
@@ -187,6 +190,7 @@ def check_injection(binary: Path, directory: Path, com_enabled: bool) -> bool:
     if failed.returncode == 0:
         print("injection test FAILED: the gate passed the injected artifact")
         return False
+    # @scenario quality/latency#The rule is proven by injection
     for token in ("supervisor_tick", "budget", str(SUPERVISOR_BUDGET_NS), str(measured)):
         if token not in failed_text:
             print(f"injection test FAILED: the gate diagnostic is missing {token!r}: "

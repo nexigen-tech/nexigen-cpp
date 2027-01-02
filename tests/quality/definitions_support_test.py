@@ -159,6 +159,7 @@ class SyntheticManifestTest(unittest.TestCase):
                 else:
                     write_fixture(root, content)
                     rows, errors = definitions_support.load_manifest(root)
+                # @scenario quality/definition-of-done#Invalid registry fails fast
                 self.assertTrue(errors, f"{name} was accepted")
                 self.assertTrue(any(error.startswith("definitions-support")
                                     for error in errors))
@@ -205,6 +206,23 @@ class SyntheticManifestTest(unittest.TestCase):
             self.assertEqual(invalid.returncode, 1, invalid.stdout + invalid.stderr)
 
 
+    def test_install_rules_and_packaging_follow_registry_com_modes(self) -> None:
+        cmake_install = (REPO_ROOT / "cmake" / "DefinitionsSupport.cmake").read_text(
+            encoding="utf-8")
+        smoke = (REPO_ROOT / "tests" / "packaging" / "smoke_test.sh").read_text(
+            encoding="utf-8")
+        # @scenario quality/definition-of-done#Installed set follows the COM mode
+        self.assertIn("if(NEXIGEN_ENABLE_COM)", cmake_install)
+        self.assertIn("set(_mode COM)", cmake_install)
+        self.assertIn("set(_mode NOCOM)", cmake_install)
+        self.assertIn('DEFINITIONS_SUPPORT_TSV="$SOURCE_DIR/cmake/definitions-support.tsv"',
+                      smoke)
+        self.assertIn('FORBIDDEN_SUPPORT["$header"]=1', smoke)
+        self.assertIn("COM-only definitions-support header installed in COM-free package",
+                      smoke)
+        self.assertIn('[[ -f "$NEXIGEN_INCLUDE/${header#nexigen/}" ]]', smoke)
+
+
 class ConsumerConsistencyTest(unittest.TestCase):
     def test_layering_gate_uses_the_shared_loader(self) -> None:
         layering_path = REPO_ROOT / "cmake" / "check_layering.py"
@@ -217,6 +235,24 @@ class ConsumerConsistencyTest(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("check_definitions_support", text)
         self.assertNotIn("DEFINITIONS_SUPPORT = {", text)
+
+    # @scenario quality/definition-of-done#One registry drives all consumers
+    def test_registry_drives_cmake_layering_install_surface_and_packaging(self) -> None:
+        root_cmake = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        install_cmake = (REPO_ROOT / "cmake" / "DefinitionsSupport.cmake").read_text(
+            encoding="utf-8")
+        layering = (REPO_ROOT / "cmake" / "check_layering.py").read_text(
+            encoding="utf-8")
+        install_test = (REPO_ROOT / "tests" / "quality" / "install_surface_test.py").read_text(
+            encoding="utf-8")
+        smoke = (REPO_ROOT / "tests" / "packaging" / "smoke_test.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("nexigen_install_definitions_support()", root_cmake)
+        self.assertIn("cmake/definitions-support.tsv", install_cmake)
+        self.assertIn("from check_definitions_support import", layering)
+        self.assertIn("check_definitions_support", install_test)
+        self.assertIn("cmake/definitions-support.tsv", smoke)
+        self.assertNotIn("DEFINITIONS_SUPPORT = frozenset", layering)
 
 
 if __name__ == "__main__":

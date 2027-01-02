@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include <nexigen/viewer/resource_guard.hpp>
 #include <nexigen/viewer/splash_image.hpp>
 #include <nexigen/viewer/theme.hpp>
 
@@ -65,6 +66,12 @@ int main() {
     check_color(ImGuiCol_TableRowBgAlt, 1.00F, 1.00F, 1.00F, 0.025F);
     check_color(ImGuiCol_NavCursor, 0.36F, 0.78F, 0.62F, 1.00F);
 
+    // @scenario quality/viewer-common#Diagnostics render the guard and the splash image
+    const nexigen::viewer::ResourceGuardConfig guard_config{};
+    NX_CHECK(guard_config.to_string().find("cpu_limit=50") != std::string::npos);
+    const nexigen::viewer::ResourceGuard guard{};
+    NX_CHECK(guard.to_string().find("mode=normal") != std::string::npos);
+    NX_CHECK(nexigen::viewer::to_string(guard) == guard.to_string());
     const nexigen::viewer::SplashImage empty{};
     NX_CHECK(empty.to_string().find("width=0") != std::string::npos);
     NX_CHECK(nexigen::viewer::to_string(empty) == empty.to_string());

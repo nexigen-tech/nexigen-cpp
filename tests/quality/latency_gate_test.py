@@ -83,11 +83,13 @@ class GateTest(unittest.TestCase):
                                history_path=self.history_path, baseline_path=baseline)
         return code, out.getvalue(), err.getvalue()
 
+    # @scenario quality/latency#A complete artifact passes
     def test_complete_artifact_passes(self) -> None:
         self.write(self.artifact())
         code, output, _error = self.run_gate()
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/latency#A scenario row is missing
     def test_missing_scenario_fails(self) -> None:
         text = "\n".join(self.artifact().splitlines()[:-1]) + "\n"
         self.write(text)
@@ -95,6 +97,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("waitset_try_wait_drain has no row", output)
 
+    # @scenario quality/latency#A stale artifact fails
     def test_stale_timestamp_fails(self) -> None:
         self.write(self.artifact(timestamp=TODAY - _dt.timedelta(days=8)))
         code, output, _error = self.run_gate()
@@ -102,6 +105,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("supervisor_tick last_run", output)
         self.assertIn("older than seven days", output)
 
+    # @scenario quality/latency#A short sample count is rejected
     def test_short_sample_count_fails(self) -> None:
         self.write(self.artifact(samples=9_999))
         code, output, _error = self.run_gate()
@@ -153,6 +157,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("supervisor_tick", output)
         self.assertIn("jitter.p999", output)
 
+    # @scenario quality/latency#An absolute breach fails
     def test_absolute_budget_breach_fails(self) -> None:
         self.write(self.artifact(p99_9=521))
         self.write_budget_history(self.budget(budget_ns=130))
@@ -192,6 +197,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("one bound exceeded", output)
         self.assertIn("supervisor_tick", output)
 
+    # @scenario quality/latency#Missing history blocks the regression check
     def test_insufficient_history_fails(self) -> None:
         values = {scenario: [100] * 8 for scenario in latency.SCENARIOS}
         self.write(self.artifact())
@@ -222,6 +228,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("history", output)
         self.assertIn("fresh baseline", output)
 
+    # @scenario quality/latency#A method change blocks the comparison
     def test_mixed_method_history_fails_and_names_both(self) -> None:
         values = {scenario: [100] * 9 for scenario in latency.SCENARIOS}
         self.write(self.artifact())
@@ -243,6 +250,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("latency-4", output)
         self.assertIn("fresh baseline", output)
 
+    # @scenario quality/latency#Tightening is recorded
     def test_slack_increase_without_adr_fails(self) -> None:
         self.write(self.artifact())
         self.write_budget_history(self.budget(budget_ns=1000, slack=30.0,
@@ -264,6 +272,7 @@ class GateTest(unittest.TestCase):
         code, output, _error = self.run_gate(budget=True, baseline=str(baseline))
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/latency#An expired target date needs an ADR
     def test_expired_target_date_without_adr_fails(self) -> None:
         self.write(self.artifact())
         self.write_budget_history(self.budget(budget_ns=1000,
@@ -295,6 +304,73 @@ class GateTest(unittest.TestCase):
         code, output, _error = self.run_gate(budget=True)
         self.assertEqual(code, 1, output)
         self.assertIn("missing row", output)
+
+
+    # @scenario quality/latency#Both bounds fail, one bound passes
+    def test_regression_bounds_both_and_one_bound(self) -> None:
+        both = {scenario: [100, 100, 100, 100, 100, 120, 120, 120, 120]
+                for scenario in latency.SCENARIOS}
+        self.write(self.artifact(p99_9=120))
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(both))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("regression: supervisor_tick", output)
+        one = {scenario: [100, 50, 150, 100, 100, 125, 125, 125, 125]
+               for scenario in latency.SCENARIOS}
+        self.write(self.artifact(p99_9=125))
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(one))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("one bound exceeded", output)
+
+    # @scenario quality/latency#A budget needs an observation window
+    def test_budget_rows_cite_adr_with_observation_window(self) -> None:
+        adr = (REPO_ROOT / "docs" / "adr" / "0039-latency-budget.md").read_text(
+            encoding="utf-8")
+        self.assertIn("Observation window", adr)
+        self.assertIn("30 consecutive runs", adr)
+        self.assertIn("latency", adr)
+        budget = (REPO_ROOT / "quality" / "latency-budget.tsv").read_text(
+            encoding="utf-8")
+        rows = [line for line in budget.splitlines()
+                if line and not line.startswith("#")]
+        self.assertTrue(rows)
+        for line in rows:
+            cells = line.split("\t")
+            self.assertEqual(cells[-1], "0039-latency-budget.md", line)
+
+    # @scenario quality/latency#A nightly budget breach fails the job
+    def test_nightly_job_enforces_budget(self) -> None:
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        nightly = ci.split("  latency-nightly:", 1)[1].split("\n  supply-chain:", 1)[0]
+        self.assertIn("python3 cmake/check_latency.py --root . --budget", nightly)
+        self.assertIn("--history quality/latency-history.tsv", nightly)
+        self.assertIn("scripts/run-latency.sh build/latency", nightly)
+        self.assertIn("if: github.event_name == 'schedule'", nightly)
+        artifact_text = self.artifact(p99_9=521)
+        self.write(artifact_text)
+        self.write_budget_history(self.budget(budget_ns=130))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("supervisor_tick", output)
+        self.assertIn("budget 130 ns", output)
+        self.assertIn("measured 521 ns", output)
+
+    # @scenario quality/latency#History survives to the next nightly run
+    def test_nightly_job_saves_and_restores_history(self) -> None:
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        nightly = ci.split("  latency-nightly:", 1)[1].split("\n  supply-chain:", 1)[0]
+        self.assertIn("actions/cache/restore@v4", nightly)
+        self.assertIn("path: quality/latency-history.tsv", nightly)
+        save_block = nightly.split("actions/cache/save@v4", 1)[1]
+        self.assertIn("if: always()", save_block)
+        self.assertIn("path: quality/latency-history.tsv", save_block)
+        appended = nightly.split("Append the validated run to the history", 1)[1]
+        self.assertIn("previous", appended)
+        self.assertIn("appended", appended)
+        self.assertIn("temporary.replace(history_path)", appended)
 
 
 if __name__ == "__main__":

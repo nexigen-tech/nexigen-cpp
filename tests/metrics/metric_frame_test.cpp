@@ -65,6 +65,7 @@ void test_metric_frame_serialization() {
 
     metrics::MetricFrame parsed{};
     metrics::from_json(j, parsed);
+    // @scenario quality/code-structure#Consumers still link and round-trip
     NX_CHECK(parsed.app_id_text() == "LIDR");
     NX_CHECK(parsed.pid == 42U);
     NX_CHECK(parsed.timestamp_ns == 123456789);

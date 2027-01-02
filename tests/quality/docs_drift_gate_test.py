@@ -6,6 +6,8 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +90,7 @@ class GateTest(unittest.TestCase):
 
     # -- links --------------------------------------------------------------
 
+    # @scenario quality/docs-drift#Broken local Markdown link fails
     def test_broken_local_markdown_link_fails(self) -> None:
         self.write("docs/guide.md", "# Guide\n\n[Missing](missing.md)\n")
         output, _error = self.assert_fails("docs/guide.md:3: link: missing.md")
@@ -160,6 +163,7 @@ class GateTest(unittest.TestCase):
                    "# Safety traceability\n\nOld Infrastructure facade.\n")
         self.assert_fails("docs/safety/traceability.md:3: token: Infrastructure")
 
+    # @scenario quality/docs-drift#Normative specification legacy token fails
     def test_spec_forbidden_token_fails(self) -> None:
         self.write("openspec/specs/demo/spec.md", "# Spec\n\nOld Infrastructure facade.\n")
         self.assert_fails("openspec/specs/demo/spec.md:3: token: Infrastructure")
@@ -212,6 +216,7 @@ class GateTest(unittest.TestCase):
 
     # -- backticked paths ---------------------------------------------------
 
+    # @scenario quality/docs-drift#Missing backticked source path fails
     def test_missing_backticked_source_path_fails(self) -> None:
         self.write("docs/guide.md", "# Guide\n\nSee `src/missing.cpp`.\n")
         self.assert_fails("docs/guide.md:3: path: src/missing.cpp")
@@ -249,6 +254,7 @@ class GateTest(unittest.TestCase):
 
     # -- forbidden legacy tokens -------------------------------------------
 
+    # @scenario quality/docs-drift#Legacy token outside history fails
     def test_forbidden_legacy_token_fails(self) -> None:
         self.write("docs/guide.md", "# Guide\n\nOld Infrastructure facade.\n")
         self.assert_fails("docs/guide.md:3: token: Infrastructure")
@@ -278,6 +284,7 @@ class GateTest(unittest.TestCase):
             "historical\tdocs/historical.md\tfrozen snapshot\n")
         self.assert_passes()
 
+    # @scenario quality/docs-drift#Historical record is exempt
     def test_adr_and_archived_changes_are_outside_active_scope(self) -> None:
         self.write("docs/adr/0001-old.md", "# ADR\n\nInfrastructure `nexigen-run`\n")
         self.write("openspec/changes/archive/2026-01-01-old/spec.md",
@@ -345,6 +352,7 @@ class GateTest(unittest.TestCase):
         ))
         self.assert_fails("docs/guide.md:4: token: Infrastructure")
 
+    # @scenario quality/docs-drift#Allowlist entry suppresses only its documented target
     def test_allowlist_suppression_is_target_scoped(self) -> None:
         self.write("docs/guide.md",
                    "# Guide\n\n`quality/latency.tsv` and `src/missing.hpp`.\n")
@@ -356,6 +364,7 @@ class GateTest(unittest.TestCase):
 
     # -- fail-closed configuration and read-only ---------------------------
 
+    # @scenario quality/docs-drift#Missing allowlist fails closed
     def test_missing_allowlist_fails_closed_and_names_path(self) -> None:
         missing = self.root / "cmake" / "absent-allowlist.txt"
         code, _output, error = self.run_gate(missing)
@@ -381,6 +390,7 @@ class GateTest(unittest.TestCase):
                 self.assertIn(str(path), error)
                 self.assertIn(needle, error)
 
+    # @scenario quality/docs-drift#Clean active documentation passes
     def test_clean_tree_passes_and_gate_is_read_only(self) -> None:
         allowlist = self.write_allowlist(HEADER)
         before = {
@@ -395,6 +405,99 @@ class GateTest(unittest.TestCase):
             for path in self.root.rglob("*") if path.is_file()
         }
         self.assertEqual(before, after)
+
+
+    # @scenario quality/docs-drift#Article drift is in scope
+    def test_article_drift_scope_covers_links_paths_and_tokens(self) -> None:
+        for body, needle in (
+                ("# Article\n\n[Missing](../missing.md)\n",
+                 "docs/articles/guide.md:3: link: ../missing.md"),
+                ("# Article\n\nSee `src/missing.cpp`.\n",
+                 "docs/articles/guide.md:3: path: src/missing.cpp"),
+                ("# Article\n\nOld Infrastructure facade.\n",
+                 "docs/articles/guide.md:3: token: Infrastructure")):
+            with self.subTest(needle=needle):
+                self.write("docs/articles/guide.md", body)
+                self.assert_fails(needle)
+
+    # @scenario quality/docs-drift#Nested article and safety drift are in scope
+    def test_nested_article_and_safety_drift_scope(self) -> None:
+        for rel, prefix in (("docs/articles/hw/deep.md", "docs/articles/hw/deep.md"),
+                            ("docs/safety/traceability.md", "docs/safety/traceability.md")):
+            for body, needle in (
+                    ("[Missing](../missing.md)", f"{prefix}:3: link: ../missing.md"),
+                    ("See `src/missing.cpp`.", f"{prefix}:3: path: src/missing.cpp"),
+                    ("Old Infrastructure facade.", f"{prefix}:3: token: Infrastructure")):
+                with self.subTest(rel=rel, needle=needle):
+                    self.write(rel, "# Doc\n\n" + body + "\n")
+                    self.assert_fails(needle)
+
+    # @scenario quality/docs-drift#Normative specification links are checked but path tokens are not
+    def test_normative_spec_links_checked_and_path_tokens_ignored(self) -> None:
+        self.write("openspec/specs/demo/spec.md",
+                   "# Spec\n\nRetired `src/exec/old_manager.cpp` and `include/nexigen/old.hpp`.\n")
+        self.assert_passes()
+        self.write("openspec/specs/demo/spec.md",
+                   "# Spec\n\n[Missing](missing.md)\n")
+        self.assert_fails("openspec/specs/demo/spec.md:3: link: missing.md")
+
+    # @scenario quality/docs-drift#Runtime artifact name is exempt
+    def test_runtime_artifact_names_are_exempt(self) -> None:
+        self.write("docs/guide.md",
+                   "# Guide\n\n`execution_manager.jsonl` and `suite-state.json`\n")
+        self.assert_passes()
+        self.write("docs/guide.md", "# Guide\n\n`quality/latency.tsv`\n")
+        self.assert_fails("docs/guide.md:3: path: quality/latency.tsv")
+        self.allowlist_lines.append(
+            "runtime\tquality/latency.tsv\truntime artifact\n")
+        self.assert_passes()
+
+    # @scenario quality/docs-drift#Shared static runner invokes the gate
+    def test_shared_static_runner_invokes_the_gate(self) -> None:
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"check_docs_links"', runner)
+        shell = (REPO_ROOT / "scripts" / "run-quality-gates.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("quality_gate_runner.py", shell)
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_docs_links.py"),
+             "--root", str(REPO_ROOT)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    # @scenario quality/docs-drift#Fixture tests cover failure and success paths
+    def test_fixture_suite_covers_failure_and_success_paths(self) -> None:
+        required = (
+            "test_broken_local_markdown_link_fails",
+            "test_missing_backticked_source_path_fails",
+            "test_forbidden_legacy_token_fails",
+            "test_article_broken_link_fails",
+            "test_spec_broken_link_fails",
+            "test_reviewed_term_allowlist_exemption_is_line_scoped",
+            "test_historical_document_is_excluded_by_allowlist",
+            "test_clean_tree_passes_and_gate_is_read_only",
+        )
+        for name in required:
+            self.assertTrue(callable(getattr(GateTest, name, None)), name)
+        self.assertGreaterEqual(
+            unittest.defaultTestLoader.loadTestsFromTestCase(GateTest).countTestCases(),
+            len(required))
+
+    # @scenario quality/docs-drift#Local and CI verdicts agree
+    def test_local_and_ci_verdicts_agree(self) -> None:
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"check_docs_links"', runner)
+        command = [sys.executable, str(REPO_ROOT / "cmake" / "check_docs_links.py"),
+                   "--root", str(REPO_ROOT)]
+        local = subprocess.run(command, cwd=REPO_ROOT, capture_output=True,
+                               text=True, timeout=120)
+        other = subprocess.run(command, cwd=self.root, capture_output=True,
+                               text=True, timeout=120)
+        self.assertEqual((local.returncode, local.stdout, local.stderr),
+                         (other.returncode, other.stdout, other.stderr))
+        self.assertEqual(local.returncode, 0, local.stdout + local.stderr)
+        self.assertIn("active document(s) checked", local.stdout)
 
 
 if __name__ == "__main__":

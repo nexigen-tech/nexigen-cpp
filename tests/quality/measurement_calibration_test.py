@@ -8,8 +8,10 @@ aligned with the repository without invoking a compiler or reading a build tree.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import importlib.util
+import io
 import math
 import re
 import subprocess
@@ -325,6 +327,46 @@ class MeasurementCalibrationTest(unittest.TestCase):
         bad_header = "# gate\tverdict\n" + "\n".join(report_lines[1:]) + "\n"
         self.assertTrue(any("bad release-bar header" in error for error in
                             validate_release_bar(REPO_ROOT, bad_header, sample_text)))
+
+    def test_release_bar_twelve_green_and_one_red_gate(self) -> None:
+        names = canonical_release_gates(REPO_ROOT)
+
+        def gate(name: str, passed: bool):
+            return (name, lambda _root: (passed, "ok" if passed else "boom"), None)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = root / "release-bar.tsv"
+            gates = [gate(name, True) for name in names]
+            with mock.patch.object(release_bar, "gates", return_value=gates), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = release_bar.run(root, report, True, False)
+            rows = [line.split("\t") for line in
+                    report.read_text(encoding="utf-8").splitlines()[1:]]
+            # @scenario quality/definition-of-done#All gates green
+            self.assertEqual(code, 0)
+            self.assertEqual([row[0] for row in rows], names)
+            self.assertEqual(len(rows), 12)
+            self.assertTrue(all(row[1] == "PASS" for row in rows), rows)
+            # @scenario quality/definition-of-done#Safety gate green
+            self.assertIn(["safety", "PASS"],
+                          [[row[0], row[1]] for row in rows])
+
+            failed = [gate(name, name != "safety") for name in names]
+            with mock.patch.object(release_bar, "gates", return_value=failed), \
+                    contextlib.redirect_stdout(io.StringIO()) as captured:
+                code = release_bar.run(root, report, True, False)
+            rows = [line.split("\t") for line in
+                    report.read_text(encoding="utf-8").splitlines()[1:]]
+            failed_row = next(row for row in rows if row[0] == "safety")
+            # @scenario quality/definition-of-done#One gate red
+            self.assertEqual(code, 1)
+            self.assertEqual(failed_row[1], "FAIL")
+            self.assertIn("boom", failed_row[2])
+            self.assertIn("release-bar: safety", captured.getvalue())
+            # @scenario quality/definition-of-done#Safety gate red
+            self.assertNotIn("0 fail", captured.getvalue())
+            self.assertIn("safety	FAIL", report.read_text(encoding="utf-8"))
 
     def test_calibration_check_is_compiler_free(self) -> None:
         # @scenario quality/header-cost#Calibration check stays compiler-free

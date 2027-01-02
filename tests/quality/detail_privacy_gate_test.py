@@ -68,6 +68,7 @@ class GateTest(unittest.TestCase):
 
     # Requirement: a public header does not include its module's detail headers.
 
+    # @scenario quality/detail-privacy#A public header including own detail fails
     def test_public_header_including_own_detail_fails(self) -> None:
         self.write("include/nexigen/metrics/meter.hpp",
                    "#pragma once\n#include <nexigen/metrics/detail/layout.hpp>\n")
@@ -75,6 +76,7 @@ class GateTest(unittest.TestCase):
                           "include/nexigen/metrics/meter.hpp -> "
                           "nexigen/metrics/detail/layout.hpp")
 
+    # @scenario quality/detail-privacy#A detail header may use its module's detail
     def test_detail_header_may_use_its_module_detail(self) -> None:
         self.write("include/nexigen/metrics/detail/layout.hpp", "#pragma once\n")
         self.write("include/nexigen/metrics/detail/meter.hpp",
@@ -108,6 +110,7 @@ class GateTest(unittest.TestCase):
 
     # Requirement: the baseline is dated and shrink-only.
 
+    # @scenario quality/detail-privacy#A new include fails
     def test_new_include_fails(self) -> None:
         self.write("include/nexigen/metrics/meter.hpp",
                    "#pragma once\n#include <nexigen/metrics/detail/layout.hpp>\n")
@@ -130,6 +133,7 @@ class GateTest(unittest.TestCase):
                          "meter layout member\n"]
         self.assert_fails("nexigen/metrics/detail/probes.hpp (not in the baseline)")
 
+    # @scenario quality/detail-privacy#A fixed include leaves a stale row
     def test_fixed_include_leaves_a_stale_row(self) -> None:
         self.write("include/nexigen/metrics/meter.hpp", "#pragma once\n")
         self.baseline = ["include/nexigen/metrics/meter.hpp\t"
@@ -137,6 +141,7 @@ class GateTest(unittest.TestCase):
                          "meter layout member\n"]
         self.assert_fails("stale row")
 
+    # @scenario quality/detail-privacy#An expired row fails
     def test_expired_row_fails(self) -> None:
         self.write("include/nexigen/metrics/meter.hpp",
                    "#pragma once\n#include <nexigen/metrics/detail/layout.hpp>\n")

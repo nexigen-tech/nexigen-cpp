@@ -339,6 +339,8 @@ if [[ "$COM_BUILD" == "ON" && "$installed_total" -ne "$source_total" ]]; then
 fi
 
 # @scenario packaging#Every installed header compiles on its own
+# @scenario quality/detail-privacy#Each installed header compiles alone
+# @scenario quality/detail-privacy#A missing include is caught before release
 # One TU per installed header, generated from the installed tree and compiled
 # against the package.
 NEXIGEN_PUBLIC_HEADER_TARGETS="nexigen::core;nexigen::chrono;nexigen::logging;\

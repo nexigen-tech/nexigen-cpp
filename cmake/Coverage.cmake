@@ -68,6 +68,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
     # only when the COM build is configured; the plain `coverage.module` row
     # stays the non-COM floor.
     set(_nexigen_coverage_com_module_scopes)
+    set(_nexigen_coverage_covered_module_scopes)
     if(NEXIGEN_ENABLE_COM)
         foreach(_nexigen_ratchet_line IN LISTS _nexigen_ratchet_lines)
             if(_nexigen_ratchet_line MATCHES "^coverage\\.module\\.com\t")
@@ -76,6 +77,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
                 list(GET _nexigen_ratchet_cells 2 _nexigen_com_floor)
                 if(_nexigen_com_scope IN_LIST _nexigen_coverage_scopes)
                     list(APPEND _nexigen_coverage_com_module_scopes "${_nexigen_com_scope}")
+                    list(APPEND _nexigen_coverage_covered_module_scopes "${_nexigen_com_scope}")
                     list(APPEND NEXIGEN_COVERAGE_MODULE_GATES
                         --module-fail-under "${_nexigen_com_scope}=${_nexigen_com_floor}")
                 endif()
@@ -96,10 +98,12 @@ if(NEXIGEN_ENABLE_COVERAGE)
             set(NEXIGEN_COVERAGE_FAIL_UNDER "${_nexigen_floor}")
             set(_nexigen_coverage_total_row_matched TRUE)
         elseif(_nexigen_gate STREQUAL "coverage.module"
-               AND _nexigen_scope IN_LIST _nexigen_coverage_scopes
-               AND NOT _nexigen_scope IN_LIST _nexigen_coverage_com_module_scopes)
-            list(APPEND NEXIGEN_COVERAGE_MODULE_GATES
-                --module-fail-under "${_nexigen_scope}=${_nexigen_floor}")
+               AND _nexigen_scope IN_LIST _nexigen_coverage_scopes)
+            if(NOT _nexigen_scope IN_LIST _nexigen_coverage_com_module_scopes)
+                list(APPEND NEXIGEN_COVERAGE_MODULE_GATES
+                    --module-fail-under "${_nexigen_scope}=${_nexigen_floor}")
+            endif()
+            list(APPEND _nexigen_coverage_covered_module_scopes "${_nexigen_scope}")
         elseif(_nexigen_gate STREQUAL "coverage.branch"
                AND _nexigen_scope IN_LIST _nexigen_coverage_scopes)
             list(APPEND NEXIGEN_COVERAGE_BRANCH_GATES
@@ -114,6 +118,13 @@ if(NEXIGEN_ENABLE_COVERAGE)
             "❌ coverage ratchet has no coverage.total row for scope "
             "'${_nexigen_coverage_total_scope}' in ${NEXIGEN_COVERAGE_RATCHET}")
     endif()
+    foreach(_nexigen_scope IN LISTS _nexigen_coverage_scopes)
+        if(NOT _nexigen_scope IN_LIST _nexigen_coverage_covered_module_scopes)
+            message(FATAL_ERROR
+                "❌ coverage ratchet has no coverage.module row for module "
+                "'${_nexigen_scope}' in ${NEXIGEN_COVERAGE_RATCHET}")
+        endif()
+    endforeach()
 
     set(_nexigen_coverage_viewer_depends)
     foreach(_nexigen_viewer_test

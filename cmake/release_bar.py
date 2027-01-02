@@ -362,6 +362,7 @@ def self_test() -> int:
         if reason is None or LATENCY_ARTIFACT not in reason:
             print("self-test FAILED: the latency gate does not skip a missing artifact")
             return 1
+        # @scenario quality/latency#A missing artifact is skipped, not passed
         row, strict_failure = skip_verdict("latency", reason, True)
         if row[1] != "FAIL" or not strict_failure:
             print("self-test FAILED: --strict did not turn the missing latency artifact into FAIL")

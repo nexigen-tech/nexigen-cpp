@@ -1616,6 +1616,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_standard_residual_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 
+    # Quality low-tier traceability closure and fail-closed fixtures
+    # (spec quality/low-tier-traceability, ADR 0147).
+    add_test(NAME nexigen_low_tier_traceability_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/low_tier_traceability_test.py")
+    set_tests_properties(nexigen_low_tier_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.
@@ -2437,6 +2445,14 @@ else()
         COMMAND sh -c "echo 'link-graph selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_layering_gate
+        COMMAND sh -c "echo 'layering: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_layering_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_layering_gate_selftest
+        COMMAND sh -c "echo 'layering selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_definitions_support_gate
         COMMAND sh -c "echo 'definitions-support gate: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_definitions_support_gate PROPERTIES
@@ -2708,6 +2724,10 @@ else()
     add_test(NAME nexigen_standard_residual_traceability_test
         COMMAND sh -c "echo 'standard residual traceability test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_standard_residual_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_low_tier_traceability_test
+        COMMAND sh -c "echo 'low-tier traceability test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_low_tier_traceability_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")

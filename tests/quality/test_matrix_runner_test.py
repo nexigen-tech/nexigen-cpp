@@ -378,6 +378,7 @@ class MatrixRunnerTest(unittest.TestCase):
             for config in CONFIGS
             for step in ("configure", "build", "ctest")
         ]
+        # @scenario quality/definition-of-done#All eight cells run one at a time
         self.assertEqual(
             [(event["cell"], event["step"]) for event in starts],
             expected_sequence,
@@ -429,6 +430,7 @@ class MatrixRunnerTest(unittest.TestCase):
                 self.assertEqual(ctest["ubsan"], ASAN_ENV["UBSAN_OPTIONS"])
 
         rows = fixture.summary_rows()
+        # @scenario quality/definition-of-done#Evidence covers every cell
         self.assertEqual([row["config"] for row in rows], CONFIGS)
         self.assertEqual([row["result"] for row in rows], ["PASS"] * 8)
         self.assertEqual([row["configure"] for row in rows], ["PASS"] * 8)
@@ -515,6 +517,7 @@ class MatrixRunnerTest(unittest.TestCase):
             STUB_MISSING_SUMMARY="asan-nocom",
         )
         self.assertNotEqual(result.returncode, 0)
+        # @scenario quality/definition-of-done#Failures and incomplete matrix are red
         self.assertIn("FAIL tsan-nocom", result.stdout)
         self.assertIn("zero tests", result.stdout)
         self.assertIn("FAIL asan-nocom", result.stdout)
@@ -524,6 +527,44 @@ class MatrixRunnerTest(unittest.TestCase):
         self.assertEqual(rows["tsan-nocom"]["tests_total"], "0")
         self.assertEqual(rows["asan-nocom"]["result"], "FAIL")
         self.assertEqual(rows["asan-nocom"]["tests_total"], "-")
+
+    def test_release_and_sanitizer_cells_match_ci_profiles(self) -> None:
+        manifest = COMMITTED_MANIFEST.read_text(encoding="utf-8")
+        optimizations = (REPO_ROOT / "cmake" / "Optimizations.cmake").read_text(
+            encoding="utf-8")
+        sanitizers = (REPO_ROOT / "cmake" / "Sanitizers.cmake").read_text(
+            encoding="utf-8")
+        release_rows = [line.split("\t") for line in manifest.splitlines()
+                        if line.startswith("release-")]
+        # @scenario quality/definition-of-done#Release uses production flags and latency gates
+        self.assertEqual(len(release_rows), 2)
+        for row in release_rows:
+            self.assertEqual(row[2], "Release")
+            self.assertIn("-DNEXIGEN_NATIVE_ARCH=ON", row[3])
+            self.assertIn("-DNEXIGEN_STRICT_LATENCY_TESTS=ON", row[3])
+        self.assertIn("set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE PARENT_SCOPE)",
+                      optimizations)
+        self.assertIn("-flto", optimizations)
+        self.assertIn("if(NEXIGEN_NATIVE_ARCH)", optimizations)
+
+        tsan_rows = [line.split("\t") for line in manifest.splitlines()
+                     if line.startswith("tsan-")]
+        asan_rows = [line.split("\t") for line in manifest.splitlines()
+                     if line.startswith("asan-")]
+        # @scenario quality/definition-of-done#Sanitizer cells use their CI settings
+        self.assertTrue(tsan_rows and asan_rows)
+        for row in tsan_rows:
+            self.assertEqual(row[2], "RelWithDebInfo")
+            self.assertIn("-DNEXIGEN_ENABLE_TSAN=ON", row[3])
+            self.assertEqual(row[4], "-")
+        for row in asan_rows:
+            self.assertEqual(row[2], "Debug")
+            self.assertIn("-DNEXIGEN_ENABLE_ASAN=ON", row[3])
+            self.assertIn("ASAN_OPTIONS=detect_leaks=1:abort_on_error=1", row[4])
+            self.assertIn("UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:"
+                          "print_summary=1", row[4])
+        self.assertIn("Cannot enable both ASan and TSan at the same time",
+                      sanitizers)
 
     def test_iceoryx2_source_forwarded_to_com_cells(self) -> None:
         fixture = MatrixFixture(self)

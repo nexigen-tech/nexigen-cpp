@@ -86,6 +86,7 @@ def main() -> int:
             return 1
         default_targets = targets(args.cmake, default_dir)
         enabled_targets = targets(args.cmake, enabled_dir)
+        # @scenario quality/latency#Default build excludes the benchmark
         if target_present(default_targets):
             print("isolation test FAILED: the default configure created nexigen-latency")
             return 1
@@ -97,6 +98,7 @@ def main() -> int:
         if not default_rows or not enabled_rows:
             print("isolation test FAILED: configure-current.tsv has no nexigen_exec row")
             return 1
+        # @scenario quality/latency#The benchmark adds no production instrumentation
         if default_rows != enabled_rows:
             print("isolation test FAILED: nexigen_exec differs between the two configures")
             for row in default_rows:

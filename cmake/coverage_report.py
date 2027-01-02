@@ -593,6 +593,7 @@ def self_test() -> int:
                 return 1
 
         counts, branches, seen = collect_line_counts(fake, build_dir, source_dir, {source})
+        # @scenario quality/coverage#An unexecuted file scores zero
         if counts.get((source, 1)) != 3 or counts.get((source, 2)) != 0:
             print(f"self-test FAILED: unexecuted line was not scored as zero: {counts}")
             return 1
@@ -652,6 +653,7 @@ def self_test() -> int:
             json.dump([{"file": source},
                        {"file": os.path.join(source_dir, "src", "core", "missing.cpp")}],
                       handle)
+        # @scenario quality/coverage#An undeclared exclusion is rejected
         if run_report(argv) != 1:
             print("self-test FAILED: a synthetic missing-file fixture did not fail the run")
             return 1
@@ -667,6 +669,7 @@ def self_test() -> int:
         with contextlib.redirect_stdout(captured):
             aggregate_rc = run_report(argv)
         aggregate_out = captured.getvalue()
+        # @scenario quality/coverage#Aggregate below its floor fails
         if aggregate_rc != 1 or (
                 "coverage: 50.0% is below the required 95.0%" not in aggregate_out):
             print("self-test FAILED: aggregate floor failure was not reported")
@@ -679,6 +682,7 @@ def self_test() -> int:
         with contextlib.redirect_stdout(captured):
             module_rc = run_report(argv)
         module_out = captured.getvalue()
+        # @scenario quality/coverage#Coverage gate fails a regression
         if module_rc != 1 or (
                 "coverage: module 'core' is 50.0%, below the required 95.0%"
                 not in module_out):
@@ -752,10 +756,12 @@ def self_test() -> int:
             print("self-test FAILED: test-only fixture failed the report")
             print(test_only_out)
             return 1
+        # @scenario quality/coverage#Tool-colocated tests are reported separately
         if "test-only: 1 file(s), 4 line(s)" not in test_only_out:
             print("self-test FAILED: test-only summary missing or wrong")
             print(test_only_out)
             return 1
+        # @scenario quality/coverage#Product floors remain product-only
         if not re.search(r"^core\s+2\s+4\s+50\.0%", test_only_out, re.MULTILINE):
             print("self-test FAILED: test-only lines/branches leaked into product totals")
             print(test_only_out)

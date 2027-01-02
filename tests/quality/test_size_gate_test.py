@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -227,6 +230,240 @@ class TestSizeGateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("duplicate file tests/quality/out_of_scope.hpp", output)
         self.assertIn("deadline 'bad-date' is not YYYY-MM-DD", output)
+
+
+class CodeStructureClosureTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def run_complexity(
+            self, *args: str, lizard_lines: str = "", lizard_exit: int = 0,
+            include_fake_lizard: bool = True) -> tuple[int, str, list[str]]:
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        args_file = self.root / "lizard_args.txt"
+        out_file = self.root / "lizard_out.txt"
+        out_file.write_text(lizard_lines, encoding="utf-8")
+        site = f'print("fake")\n'
+        (bin_dir / "lizard").write_text(
+            "#!/usr/bin/env bash\n"
+            f"printf '%s\\n' \"$@\" > {args_file!s}\n"
+            f"cat {out_file!s}\n"
+            f"exit {lizard_exit}\n",
+            encoding="utf-8")
+        (bin_dir / "lizard").chmod(0o755)
+        env = dict(os.environ)
+        env["PATH"] = (f"{bin_dir}:/usr/bin:/bin"
+                       if include_fake_lizard else "/nonexistent")
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_complexity.py"), *args],
+            cwd=self.root, capture_output=True, text=True, check=False,
+            timeout=30, env=env)
+        recorded = (args_file.read_text(encoding="utf-8").splitlines()
+                    if args_file.is_file() else [])
+        return result.returncode, result.stdout + result.stderr, recorded
+
+    # @scenario quality/code-structure#A violating function fails the check
+    def test_violating_function_fails_and_names_file_line_function(self) -> None:
+        line = "src/complex.cpp:42: warning: overloaded(int) has 17 CCN and 4 params"
+        code, output, _ = self.run_complexity("--threshold", "15", "src",
+                                              lizard_lines=line + "\n", lizard_exit=1)
+        self.assertEqual(code, 1, output)
+        self.assertIn("Complexity gate FAILED", output)
+        self.assertIn("src/complex.cpp:42: warning: overloaded(int) has 17 CCN", output)
+
+    # @scenario quality/code-structure#Daemon entry points are in scope
+    def test_daemon_entry_points_in_tools_are_scanned(self) -> None:
+        line = "tools/nexigen-logd/main.cpp:7: warning: main has 16 CCN and 2 params"
+        code, output, recorded = self.run_complexity(
+            lizard_lines=line + "\n", lizard_exit=1)
+        self.assertEqual(code, 1, output)
+        self.assertIn("tools/nexigen-logd/main.cpp:7", output)
+        self.assertIn("tools", recorded)
+
+    # @scenario quality/code-structure#alignas pseudo-functions are not reported
+    def test_alignas_pseudo_functions_are_filtered(self) -> None:
+        lines = (
+            "include/demo.hpp:3: warning: alignas has 25 CCN and 4 params\n"
+            "include/demo.hpp:4: warning: alignas(64) has 12 CCN and 1 params\n")
+        code, output, _ = self.run_complexity(
+            "--threshold", "15", "include", lizard_lines=lines, lizard_exit=1)
+        self.assertEqual(code, 0, output)
+        self.assertIn("Complexity gate passed", output)
+        self.assertIn("2 alignas warning(s) filtered", output)
+
+    # @scenario quality/code-structure#Examples are excluded
+    def test_examples_are_excluded_from_default_scan(self) -> None:
+        code, output, recorded = self.run_complexity()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(recorded[-5:],
+                         ["include", "src", "tests", "tools", "benchmarks"])
+        self.assertNotIn("examples", recorded)
+
+    # @scenario quality/code-structure#Test suite executes the check
+    def test_test_suite_runs_complexity_gate(self) -> None:
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("add_test(NAME nexigen_complexity_gate", cmake)
+        self.assertIn("cmake/check_complexity.py", cmake)
+        block = cmake.split("add_test(NAME nexigen_complexity_gate", 1)[1]
+        block = block.split(")", 1)[0]
+        for token in ("--threshold 15", "/include", "/src", "/tests", "/tools"):
+            self.assertIn(token, block)
+        self.assertIn('set_tests_properties(nexigen_complexity_gate PROPERTIES\n'
+                      '        SKIP_RETURN_CODE 77', cmake)
+
+    # @scenario quality/code-structure#Local and CI verdicts agree
+    def test_target_and_ctest_share_threshold_and_scan_dirs(self) -> None:
+        target = (REPO_ROOT / "cmake" / "Complexity.cmake").read_text(encoding="utf-8")
+        runner = (REPO_ROOT / "cmake" / "RunComplexityCheck.cmake").read_text(encoding="utf-8")
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("-D NEXIGEN_COMPLEXITY_THRESHOLD=15", target)
+        self.assertIn('--threshold "${NEXIGEN_COMPLEXITY_THRESHOLD}"', runner)
+        for directory in ("include", "src", "tests", "tools", "benchmarks"):
+            self.assertIn(f'"${{NEXIGEN_SOURCE_DIR}}/{directory}"', runner)
+            self.assertIn(f'"${{PROJECT_SOURCE_DIR}}/{directory}"', cmake)
+        self.assertIn("--threshold 15", cmake)
+
+    # @scenario quality/code-structure#Missing analyser is reported as skipped
+    def test_missing_lizard_reports_skipped_exit_77(self) -> None:
+        code, output, recorded = self.run_complexity(include_fake_lizard=False)
+        self.assertEqual(code, 77, output)
+        self.assertIn("Complexity gate SKIPPED: lizard not found", output)
+        self.assertEqual(recorded, [])
+
+    # @scenario quality/code-structure#Public symbol set is unchanged
+    def test_moved_json_pairs_keep_public_declarations_in_src(self) -> None:
+        pairs = [
+            ("logging/log_frame.hpp", "logging/log_frame.cpp", "LogFrame", True),
+            ("logging/log_daemon_config.hpp", "logging/log_daemon_config.cpp",
+             "ValidatedLogDaemonConfig", False),
+            ("metrics/metric_frame.hpp", "metrics/metric_frame.cpp", "MetricFrame", True),
+            ("metrics/metric_daemon_config.hpp", "metrics/metric_daemon_config.cpp",
+             "ValidatedMetricDaemonConfig", False),
+            ("logging/com_logger.hpp", "logging/com_logger_config.cpp",
+             "ValidatedComLoggerConfig", False),
+            ("metrics/com_metric_sink_config.hpp", "metrics/com_metric_sink_config.cpp",
+             "ValidatedComMetricSinkConfig", False),
+        ]
+        for header_rel, source_rel, type_name, free_from_json in pairs:
+            header = (REPO_ROOT / "include" / "nexigen" / header_rel).read_text(
+                encoding="utf-8")
+            source = (REPO_ROOT / "src" / source_rel).read_text(encoding="utf-8")
+            self.assertRegex(header, rf"void\s+to_json\([^;]*{type_name}", header_rel)
+            if free_from_json:
+                self.assertRegex(header, rf"void\s+from_json\([^;]*{type_name}",
+                                 header_rel)
+            else:
+                self.assertIn("from_json(const nlohmann::json&", header, header_rel)
+            self.assertNotIn("inline void to_json", header, header_rel)
+            self.assertNotIn("inline void from_json", header, header_rel)
+            self.assertIn("void to_json(", source, source_rel)
+            if free_from_json:
+                self.assertIn("void from_json(", source, source_rel)
+        audit = (REPO_ROOT / "docs" / "header-compilation-audit.md").read_text(
+            encoding="utf-8")
+        self.assertIn("no public (`T`) symbol added or removed",
+                      " ".join(audit.split()))
+
+    # @scenario quality/code-structure#Daemon command line is unchanged
+    def test_daemon_cli_scripts_keep_documented_invocations(self) -> None:
+        checks = {
+            "tools/nexigen-logd/cli_test.sh": ["expect_exit 0 --help", "expect_exit 1 --config"],
+            "tools/nexigen-metricsd/cli_test.sh": [
+                "expect_exit 0 --help", "expect_exit 1 --config"],
+            "tools/nexigen-phmd/cli_test.sh": [
+                "expect_exit 0 --help", "expect_exit 2 --unknown"],
+        }
+        for relative, needles in checks.items():
+            text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+            for needle in needles:
+                self.assertIn(needle, text, relative)
+        sm_lifecycle = (REPO_ROOT / "tools" / "nexigen-sm" / "lifecycle_test.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("expect_exit 2 --config", sm_lifecycle)
+        cmake = (REPO_ROOT / "tools" / "CMakeLists.txt").read_text(encoding="utf-8")
+        for test_name in ("nexigen_logd_cli", "nexigen_metricsd_cli",
+                          "nexigen_phmd_cli", "nexigen_sm_help"):
+            self.assertIn(f"add_test(NAME {test_name}", cmake)
+
+    # @scenario quality/code-structure#Post-refactor lizard report on tests
+    def test_repository_tests_stay_within_complexity_ceiling(self) -> None:
+        if shutil.which("lizard") is None:
+            self.skipTest("lizard is not installed")
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_complexity.py"),
+             "--threshold", "15", "tests"],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=False, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Complexity gate passed", result.stdout)
+
+    # @scenario quality/code-structure#Audit finds no eligible header definition
+    def test_no_eligible_cold_path_json_definition_remains_in_headers(self) -> None:
+        allowed_template_headers = {
+            "chrono/composite_sink.hpp",
+            "metrics/composite_metric_sink.hpp",
+            "metrics/counter.hpp",
+            "metrics/descriptive_statistics.hpp",
+            "metrics/explicit_histogram.hpp",
+            "metrics/exponential_histogram.hpp",
+            "metrics/gauge.hpp",
+            "metrics/observable_counter.hpp",
+            "metrics/state_gauge.hpp",
+            "runtime/thread_management_json.hpp",
+            "tracing/composite_trace_sink.hpp",
+            "tracing/scoped_span.hpp",
+            "tracing/tracer.hpp",
+        }
+        found: set[str] = set()
+        inline_to_string: list[str] = []
+        base = REPO_ROOT / "include" / "nexigen"
+        for path in base.rglob("*.hpp"):
+            relative = path.relative_to(base).as_posix()
+            if "detail" in path.parts:
+                continue
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"(?m)^\s*(?:friend\s+)?(?:inline\s+)?void\s+"
+                         r"(?:to|from)_json\s*\([^;]*\)\s*(?:noexcept\s*)?\{",
+                         text):
+                self.assertIn(relative, allowed_template_headers, relative)
+                self.assertIn("template <", text, relative)
+                found.add(relative)
+            if re.search(r"(?m)^\s*(?:inline\s+)?std::string\s+to_string\s*"
+                         r"\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{",
+                         text):
+                inline_to_string.append(relative)
+        self.assertTrue(found)
+        self.assertEqual(found, allowed_template_headers)
+        self.assertEqual(inline_to_string, [])
+        audit = (REPO_ROOT / "docs" / "header-compilation-audit.md").read_text(
+            encoding="utf-8")
+        self.assertIn("Cold-path serialization of compiled modules is built once",
+                      " ".join(audit.split()))
+
+    # @scenario quality/code-structure#Header-only core stays header-only
+    def test_core_json_vocabulary_stays_out_of_line_in_src_core(self) -> None:
+        cmake = (REPO_ROOT / "src" / "core" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("add_library(nexigen_core STATIC", cmake)
+        result_header = (REPO_ROOT / "include" / "nexigen" / "core" / "result.hpp").read_text(
+            encoding="utf-8")
+        level_header = (REPO_ROOT / "include" / "nexigen" / "core" /
+                        "log_level.hpp").read_text(encoding="utf-8")
+        for header in (result_header, level_header):
+            self.assertIn("void to_json(", header)
+            self.assertIn("void from_json(", header)
+            self.assertNotIn("inline void to_json", header)
+            self.assertNotIn("inline void from_json", header)
+            self.assertNotRegex(
+                header, r"void\s+(?:to|from)_json\([^;]*\)\s*(?:noexcept\s*)?\{")
+        for unit in ("error_code_json.cpp", "log_level_json.cpp"):
+            self.assertTrue((REPO_ROOT / "src" / "core" / unit).is_file(), unit)
+        audit = (REPO_ROOT / "docs" / "header-compilation-audit.md").read_text(
+            encoding="utf-8")
+        self.assertIn("nexigen::core", audit)
 
 
 if __name__ == "__main__":

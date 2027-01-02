@@ -925,6 +925,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"^tools/(?:host-facts|nexigen-logview|nexigen-metrics-bridge)/CMakeLists\.txt$|"
             r"^tools/host-facts/src/host_parsers_proc(?:_[a-z]+)?\.(?:cpp|hpp)$|"
             r"^tools/nexigen-logview/model/log_view_model(?:_[a-z]+)?\.cpp$|"
+            r"^tools/viewer-common/tests/viewer_common(?:_ui)?_test\.cpp$|"
             r"^include/nexigen/hub/|^src/hub/|^tools/CMakeLists\.txt$|^tools/nexigen-hub/|"
             r"^src/[^/]+/CMakeLists\.txt$|"
             r"^src/[^/]+/com/CMakeLists\.txt$|"

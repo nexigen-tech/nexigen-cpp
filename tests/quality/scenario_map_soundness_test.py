@@ -335,6 +335,57 @@ class ScenarioMapSoundnessTest(unittest.TestCase):
         self.assertFalse((fixture.root / "quality" / "scenario-map.tsv").exists())
 
 
+    # @scenario quality/definition-of-done#Declared target is reached
+    def test_declared_target_reached_when_every_scenario_is_bound(self) -> None:
+        fixture = self.fixture()
+        fixture.base()
+        fixture.write("quality/ratchet.tsv", VALID_RATCHET)
+        result = run_gate(GEN_MAP, fixture.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1 bound scenario(s), share 100.00%", result.stdout)
+        mapping = (fixture.root / "quality" / "scenario-map.tsv").read_text(
+            encoding="utf-8").splitlines()
+        rows = [line.split("\t") for line in mapping[1:] if line.strip()]
+        per_capability: dict[str, int] = {}
+        for row in rows:
+            per_capability[row[0]] = per_capability.get(row[0], 0) + 1
+        self.assertEqual(per_capability, {"core/result": 1})
+
+    # @scenario quality/definition-of-done#Per-module staged floor falls
+    def test_per_module_staged_floor_falls(self) -> None:
+        fixture = self.fixture()
+        fixture.base(spec="# spec\n#### Scenario: Bound scenario\n"
+                          "#### Scenario: Unbound scenario\n")
+        fixture.write("tests/core/core_test.cpp",
+                      annotation_line("//", "core/result", "Bound scenario") +
+                      "void test() {}\n")
+        fixture.write("quality/traceability-risk.tsv",
+                      "# capability\ttier\tfloor\treason\n"
+                      "core/result\tstandard\t50.0\tfixture reason\n")
+        fixture.write("quality/ratchet.tsv",
+                      "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+                      "traceability.scenario\t-\t50.0\t50.0\t-\t-\n"
+                      "traceability.scenario\tcore\t60.0\t60.0\t-\t-\n")
+        generated = run_gate(GEN_MAP, fixture.root)
+        self.assertEqual(generated.returncode, 0,
+                         generated.stdout + generated.stderr)
+        result = run_gate(GEN_MAP, fixture.root, "--check",
+                          "--today", "2026-12-22")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("scenario: bound share 50.00% is below the floor 60.00% "
+                      "for module core", result.stdout)
+
+    # @scenario quality/definition-of-done#Duplicate scenario heading fails
+    def test_duplicate_scenario_heading_fails(self) -> None:
+        fixture = self.fixture()
+        fixture.base(spec="# spec\n#### Scenario: Duplicate\n"
+                          "#### Scenario: Duplicate\n")
+        result = run_gate(GEN_MAP, fixture.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("scenario: duplicate scenario heading core/result#Duplicate "
+                      "(2 occurrences)", result.stdout)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--self-test", action="store_true")
@@ -343,6 +394,7 @@ def main() -> int:
         return 0 if unittest.main(argv=[sys.argv[0]], exit=False).result.wasSuccessful() else 1
     result = unittest.main(exit=False)
     return 0 if result.result.wasSuccessful() else 1
+
 
 
 if __name__ == "__main__":

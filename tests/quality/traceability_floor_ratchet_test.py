@@ -110,6 +110,7 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
         # @scenario quality/definition-of-done#Measured growth raises the floor
         self.assertNotEqual(regression.returncode, 0,
                             regression.stdout + regression.stderr)
+        # @scenario quality/definition-of-done#Scenario share falls
         self.assertIn("bound share 50.00% is below the floor 60.00%",
                       regression.stdout)
 
@@ -207,6 +208,35 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
         result = run_check_ratchet(fixture.root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("1 gates accepted; 1 risk floors accepted", result.stdout)
+
+    def test_gate_threshold_lowering_requires_adr(self) -> None:
+        header = "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+        fixture = self.fixture()
+        fixture.ratchet_baseline([
+            "traceability.scenario\t-\t33.79\t33.79\t-\t-",
+            "coverage.total\t-\t90.0\t90.0\t-\t-",
+        ])
+        fixture.ratchet([
+            "traceability.scenario\t-\t50.0\t50.0\t-\t-",
+            "coverage.total\t-\t80.0\t80.0\t-\t-",
+        ])
+        result = run_check_ratchet(fixture.root)
+        # @scenario quality/definition-of-done#Silent lowering is rejected
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("coverage.total -", result.stdout)
+        self.assertIn("floor decreased from 90 to 80 without an ADR", result.stdout)
+        fixture.write("docs/adr/0010-threshold-decision.md",
+                      "# ADR 0010\n\nLowers coverage.total to 80 with rationale.\n")
+        fixture.ratchet([
+            "traceability.scenario\t-\t50.0\t50.0\t-\t-",
+            "coverage.total\t-\t80.0\t80.0\t-\t0010-threshold-decision.md",
+        ])
+        accepted = run_check_ratchet(fixture.root)
+        # @scenario quality/definition-of-done#Recorded decision is accepted
+        self.assertEqual(accepted.returncode, 0,
+                         accepted.stdout + accepted.stderr)
+        self.assertIn("2 gates accepted", accepted.stdout)
+        self.assertEqual(header.count("\t"), 5)
 
     def test_removed_risk_row_is_rejected(self) -> None:
         fixture = self.fixture()

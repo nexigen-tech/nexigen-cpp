@@ -508,8 +508,8 @@ def test_traceability_and_facts() -> None:
     expected = {
         "modules": 18, "headers_total": 534, "headers_public": 480,
         "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
-        "capabilities": 252, "requirements": 1934, "scenarios": 5953,
-        "adrs": 145, "archived_changes": 441,
+        "capabilities": 253, "requirements": 1940, "scenarios": 5975,
+        "adrs": 146, "archived_changes": 442,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)
@@ -594,6 +594,214 @@ def test_core_headers_declare_no_runtime_type() -> None:
                             "class ShardPool", "struct WorkerTuning"):
             assert declaration not in text, (path, declaration)
 
+PUBLIC_SURFACE_LIST_HEADER = "# header\tmodule\treason\tdeadline\n"
+
+
+def write_public_surface_fixture(root: Path, headers: dict[str, str],
+                                 rows: list[str] | None = None) -> None:
+    base = root / "include" / "nexigen"
+    for relative, content in headers.items():
+        path = base / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    listing = root / "cmake" / "public-surface.tsv"
+    listing.parent.mkdir(parents=True, exist_ok=True)
+    listing.write_text(PUBLIC_SURFACE_LIST_HEADER + "".join(rows or []),
+                       encoding="utf-8")
+
+
+def run_public_surface_fixture(root: Path) -> tuple[int, str]:
+    return run_gate("check_public_surface.py", "--today", "2027-01-02", root=root)
+
+
+# @scenario quality/public-surface#A signature type is promoted
+def test_public_surface_signature_type_is_promoted() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/signature.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct SignatureType { int value; }; }\n"),
+            "demo/user.hpp": (
+                "#pragma once\n#include <nexigen/demo/signature.hpp>\n"
+                "namespace nexigen::demo { detail::SignatureType make_public(); }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+        assert "2 public header(s), 0 listed" in output, output
+
+
+# @scenario quality/public-surface#An inline-body-only helper is not promoted
+def test_public_surface_inline_body_helper_is_not_promoted() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/body.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct InlineHelper { int value; }; }\n"
+                "namespace nexigen::demo { inline int use() { "
+                "detail::InlineHelper helper{}; return helper.value; } }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 1, output
+        assert "nexigen/demo/body.hpp is not backed by a public declaration" in output, output
+        # The fixed layout keeps the helper in detail/ and puts the body in a
+        # compiled unit, so the public header parses without the detail type.
+        write_public_surface_fixture(root, {
+            "demo/detail/inline.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct InlineHelper { int value; }; }\n"),
+            "demo/body.hpp": (
+                "#pragma once\nnamespace nexigen::demo { int use(); }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+        assert "1 public header(s), 0 listed" in output, output
+
+
+# @scenario quality/public-surface#A member-only type is made opaque
+def test_public_surface_member_only_type_is_made_opaque() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/member.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct MemberOnly { int value; }; }\n"),
+            "demo/holder.hpp": (
+                "#pragma once\n#include <nexigen/demo/member.hpp>\n"
+                "namespace nexigen::demo {\n"
+                "class Holder {\n"
+                "public:\n"
+                "    Holder();\n"
+                "private:\n"
+                "    detail::MemberOnly value_;\n"
+                "};\n"
+                "}\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 1, output
+        assert "nexigen/demo/member.hpp is not backed by a public declaration" in output, output
+        (root / "include" / "nexigen" / "demo" / "member.hpp").unlink()
+        write_public_surface_fixture(root, {
+            "demo/detail/member.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct MemberOnly { int value; }; }\n"),
+            "demo/holder.hpp": (
+                "#pragma once\nnamespace nexigen::demo { class Holder { "
+                "public: Holder(); struct Impl; private: struct Impl* impl_; }; }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+
+
+# @scenario quality/public-surface#A header-only template may be promoted
+def test_public_surface_template_base_may_be_promoted() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/template_base.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct TemplateBase { int value; }; }\n"),
+            "demo/widget.hpp": (
+                "#pragma once\n#include <nexigen/demo/template_base.hpp>\n"
+                "namespace nexigen::demo { template <class T> struct Widget : "
+                "public detail::TemplateBase { T payload; }; }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+        assert "2 public header(s), 0 listed" in output, output
+
+
+# @scenario quality/public-surface#Hot-path template state stays public
+def test_public_surface_hot_path_template_state_stays_public() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/hot.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { template <class T> struct HotState "
+                "{ T value; }; }\nnamespace nexigen::demo { template <class T> inline "
+                "void record(T& value) { detail::HotState<T> state{value}; (void)state; } }\n"),
+        }, rows=["nexigen/demo/hot.hpp\tdemo\trecording path needs inline state\t2027-12-31\n"])
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+        assert "1 public header(s), 1 listed" in output, output
+        listing = root / "cmake" / "public-surface.tsv"
+        text = listing.read_text(encoding="utf-8")
+        assert "recording path needs inline state" in text
+        assert "2027-12-31" in text
+
+
+# @scenario quality/public-surface#An unlisted helper fails
+def test_public_surface_unlisted_helper_fails() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/helper.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct UnlistedHelper { int value; }; }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 1, output
+        assert "nexigen/demo/helper.hpp is not backed by a public declaration" in output, output
+        assert "public-surface.tsv" in output, output
+
+
+# @scenario quality/public-surface#An expired row fails
+def test_public_surface_expired_row_fails() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/helper.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct ExpiringHelper { int value; }; }\n"),
+        }, rows=["nexigen/demo/helper.hpp\tdemo\ttemporary helper\t2026-01-01\n"])
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 1, output
+        assert "row expired on 2026-01-01" in output, output
+
+
+# @scenario quality/public-surface#The list only shrinks
+def test_public_surface_list_only_shrinks() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/helper.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct ShrinkingHelper { int value; }; }\n"),
+            "demo/user.hpp": (
+                "#pragma once\n#include <nexigen/demo/helper.hpp>\n"
+                "namespace nexigen::demo { detail::ShrinkingHelper make_helper(); }\n"),
+        }, rows=["nexigen/demo/helper.hpp\tdemo\tnow signature backed\t2027-12-31\n"])
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 1, output
+        assert "stale row, header is now signature-backed: nexigen/demo/helper.hpp" in output, output
+        write_public_surface_fixture(root, {
+            "demo/helper.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo::detail { struct ShrinkingHelper { int value; }; }\n"),
+            "demo/user.hpp": (
+                "#pragma once\n#include <nexigen/demo/helper.hpp>\n"
+                "namespace nexigen::demo { detail::ShrinkingHelper make_helper(); }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+
+
+# @scenario quality/public-surface#A public-namespace header needs no row
+def test_public_surface_public_namespace_header_needs_no_row() -> None:
+    with tempfile.TemporaryDirectory(prefix="nexigen-surface-") as tmp:
+        root = Path(tmp)
+        write_public_surface_fixture(root, {
+            "demo/api.hpp": (
+                "#pragma once\n"
+                "namespace nexigen::demo { struct PublicApi { int value; }; }\n"),
+        })
+        rc, output = run_public_surface_fixture(root)
+        assert rc == 0, output
+        assert "1 public header(s), 0 listed" in output, output
+
+
 TESTS = [
     test_public_surface_face_count_and_components,
     test_removed_inventory_exact,
@@ -619,6 +827,15 @@ TESTS = [
     test_runtime_module_depends_only_on_core,
     test_runtime_consumers_rank_above_runtime,
     test_core_headers_declare_no_runtime_type,
+    test_public_surface_signature_type_is_promoted,
+    test_public_surface_inline_body_helper_is_not_promoted,
+    test_public_surface_member_only_type_is_made_opaque,
+    test_public_surface_template_base_may_be_promoted,
+    test_public_surface_hot_path_template_state_stays_public,
+    test_public_surface_unlisted_helper_fails,
+    test_public_surface_expired_row_fails,
+    test_public_surface_list_only_shrinks,
+    test_public_surface_public_namespace_header_needs_no_row,
 ]
 
 

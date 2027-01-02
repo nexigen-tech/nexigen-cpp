@@ -151,6 +151,13 @@ def main() -> int:
                 print(f"install-surface: exec header not installed: {installed_exec}")
                 return 1
 
+        # @scenario quality/target-ownership#Detail headers are not installed
+        detail = sorted(path for path in installed
+                        if "/detail/" in path and path not in definitions_support)
+        self_detail_ok = not detail
+        if not self_detail_ok:
+            print("install-surface: detail header installed: " + detail[0])
+        # @scenario quality/target-ownership#Public headers are installed from the file sets
         missing = sorted(public - installed)
         missing_support = sorted(definitions_support - installed)
         if missing_support:
@@ -158,9 +165,9 @@ def main() -> int:
                 print(f"install-surface: definitions-support header not installed: {path}")
             return 1
         extra = sorted(installed - public - definitions_support)
-        detail = sorted(path for path in installed
-                        if "/detail/" in path and path not in definitions_support)
-        if missing or extra or detail:
+        # @scenario quality/detail-privacy#The installed tree has no detail directory
+        # @scenario quality/detail-privacy#The public set is complete
+        if missing or extra or detail or not self_detail_ok:
             for path in missing[:10]:
                 print(f"install-surface: public header not installed: {path}")
             for path in extra[:10]:

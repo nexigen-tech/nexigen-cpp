@@ -97,6 +97,7 @@ def main() -> int:
 
     baseline = read(Path(args.baseline))
     current = read(Path(args.current))
+    # @scenario quality/target-ownership#The configure result is unchanged
     if baseline == current:
         print(f"{args.label}-baseline: ok ({len(baseline) - 1} row(s))")
         return 0

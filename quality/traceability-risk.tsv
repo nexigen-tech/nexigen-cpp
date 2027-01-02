@@ -159,31 +159,32 @@ phm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; m
 phm/supervised-entity	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
 phm/supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 29/29 scenarios bound; critical traceability closed at 100.00%
 phm/watchdog	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
-quality/architecture-facts	low	20.51	examples/presentation/documentation/quality-tooling surface; measured 8/39 scenarios bound at baseline
-quality/code-structure	low	26.08	examples/presentation/documentation/quality-tooling surface; measured 6/23 scenarios bound at baseline
+quality/architecture-facts	low	100.0	quality low-tier closure: measured 39/39 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/code-structure	low	100.0	quality low-tier closure: measured 23/23 scenarios bound; audit, owners and floors recorded in ADR 0147
 quality/config-api	standard	100.0	behavior-bearing public construction-config guardrail; multi-module registry schema, data-driven module rule tables, validated types/factories and logging migration; measured 16/16 scenarios bound
 quality/critical-scenario-traceability	standard	100.0	behavior-bearing critical traceability guardrail; permanent critical 100% policy, closure fixtures and fail-closed gates; measured 20/20 scenarios bound
-quality/coverage	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/31 scenarios bound at baseline
-quality/definition-of-done	low	36.78	examples/presentation/documentation/quality-tooling surface; measured 32/87 scenarios bound; fresh report-only test-cycle ceilings and scheduling refresh (ADR 0138); standard zero-bound closure (ADR 0142); standard residual closure (ADR 0146)
-quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline
-quality/docs-drift	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
-quality/docs-export	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/4 scenarios bound at baseline
-quality/header-cost	low	36.0	examples/presentation/documentation/quality-tooling surface; measured 9/25 scenarios bound at baseline; current 48-header sample and release-bar calibration guard (ADR 0137)
+quality/coverage	low	100.0	quality low-tier closure: measured 30/30 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/definition-of-done	low	100.0	quality low-tier closure: measured 89/89 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/detail-privacy	low	100.0	quality low-tier closure: measured 10/10 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/docs-drift	low	100.0	quality low-tier closure: measured 15/15 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/docs-export	low	100.0	quality low-tier closure: measured 4/4 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/header-cost	low	100.0	quality low-tier closure: measured 25/25 scenarios bound; audit, owners and floors recorded in ADR 0147
 quality/json-schema-contracts	standard	100.0	external JSON schema registry/compat gate/golden examples; measured 23/23 scenarios bound
-quality/json-out-of-line	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
-quality/latency	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/20 scenarios bound at baseline
-quality/link-graph	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/27 scenarios bound at baseline
-quality/module-layering	low	12.9	examples/presentation/documentation/quality-tooling surface; measured 4/31 scenarios bound at baseline
+quality/json-out-of-line	low	100.0	quality low-tier closure: measured 12/12 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/latency	low	100.0	quality low-tier closure: measured 20/20 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/link-graph	low	100.0	quality low-tier closure: measured 27/27 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/low-tier-traceability	standard	100.0	quality low-tier closure guardrail: measured 20/20 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/module-layering	low	100.0	quality low-tier closure: measured 31/31 scenarios bound; audit, owners and floors recorded in ADR 0147
 quality/platform-contracts	standard	100.0	platform contract compatibility gate; measured 7/7 scenarios bound at baseline
 quality/privileged-tools	standard	100.0	security-boundary gate with 8/8 bound scenarios; measured 8/8 scenarios bound at baseline
-quality/public-surface	low	30.76	examples/presentation/documentation/quality-tooling surface; measured 4/13 scenarios bound
-quality/reproducible-builds	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/5 scenarios bound at baseline
-quality/safety-traceability	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/23 scenarios bound at baseline
-quality/shim-retirement	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/9 scenarios bound at baseline
-quality/storage-format-benchmark	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/14 scenarios bound at baseline
-quality/target-ownership	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/18 scenarios bound at baseline
-quality/tidy-baseline	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
-quality/viewer-common	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
+quality/public-surface	low	100.0	quality low-tier closure: measured 13/13 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/reproducible-builds	low	100.0	quality low-tier closure: measured 5/5 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/safety-traceability	low	100.0	quality low-tier closure: measured 23/23 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/shim-retirement	low	100.0	quality low-tier closure: measured 9/9 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/storage-format-benchmark	low	100.0	quality low-tier closure: measured 14/14 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/target-ownership	low	100.0	quality low-tier closure: measured 18/18 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/tidy-baseline	low	100.0	quality low-tier closure: measured 13/13 scenarios bound; audit, owners and floors recorded in ADR 0147
+quality/viewer-common	low	100.0	quality low-tier closure: measured 16/16 scenarios bound; audit, owners and floors recorded in ADR 0147
 recorder/export	standard	100.0	behavior-bearing operational/user-visible contract; measured 47/47 scenarios bound; standard zero-floor closure (ADR 0142)
 recorder/raw-storage	critical	100.0	safety/real-time/wire/supervision contract; measured 57/57 scenarios bound; critical traceability closed at 100.00%
 recorder/schema-codegen	standard	100.0	behavior-bearing operational/user-visible contract; measured 3/3 scenarios bound; standard zero-floor closure (ADR 0142)
@@ -247,7 +248,7 @@ quality/quick-architecture-hygiene	standard	100.0	behavior-bearing architecture-
 quality/public-surface-exception-closure	standard	100.0	behavior-bearing installed-surface guardrail; three structural rows retired to a zero-row registry, COM error mapping moved into the private backend seam, chrono/JSON named-namespace consolidation and lowered ceilings/facts (current 480 public / 534 total); measured 20/20 scenarios bound
 quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guardrail; app facade/event include trim and iceoryx2 logger config pimpl close the last two >50 closures, lower header_closure_over_50 to 0, register 42 closure rows and preserve API/runtime contracts; measured 20/20 scenarios bound
 quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound
-quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 3 352-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139, ADR 0140, ADR 0141, ADR 0142, ADR 0143, ADR 0144, ADR 0145, ADR 0146 docs/tests; measured 20/20 scenarios bound
+quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 3 572-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139, ADR 0140, ADR 0141, ADR 0142, ADR 0143, ADR 0144, ADR 0145, ADR 0146, ADR 0147 docs/tests; measured 20/20 scenarios bound
 quality/platform-support	standard	100.0	behavior-bearing platform/configuration guardrail; Linux-only Tier 1/Tier 2 contract, fail-closed non-Linux configure guard, Base/Full/Stub profile guarantees, synchronized 18-module config map and truthful active docs (ADR 0141); measured 12/12 scenarios bound
 quality/standard-scenario-traceability	standard	100.0	behavior-bearing standard traceability guardrail; 39 baseline standard zero-floor capabilities closed 658/658, CMake-indexed tool-local scanner and ratcheted floors; measured 20/20 scenarios bound (ADR 0142)
 quality/standard-residual-traceability	standard	100.0	behavior-bearing standard residual traceability guardrail; 14 baseline residual standard capabilities closed 250/250 with assertion-level semantic audit and closed-standard target policy; measured 20/20 scenarios bound (ADR 0146)

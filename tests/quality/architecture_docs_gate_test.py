@@ -283,6 +283,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn("expected-facts.tsv", output)
 
+    # @scenario quality/architecture-facts#Malformed active expected-facts fails with path and error
     def test_gate_active_change_malformed_expected_facts_fails(self) -> None:
         change = "openspec/changes/active-bad"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -401,6 +402,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("architecture-facts: 1 mismatch(es)", output)
         self.assertEqual(path.read_text(encoding="utf-8"), stale)
 
+    # @scenario quality/architecture-facts#Active before facts must match computed values
     def test_gate_active_change_before_mismatch_fails(self) -> None:
         change = "openspec/changes/active-stale"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -436,6 +438,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("architecture-facts: 1 mismatch(es)", output)
         self.assertEqual(path.read_text(encoding="utf-8"), stale)
 
+    # @scenario quality/architecture-facts#Active change baseline matches
     def test_change_facts_active_match_reports_after(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -453,6 +456,7 @@ class GateTest(unittest.TestCase):
         self.assertIn(
             f"archived_changes={facts['archived_changes'] + 1}", output)
 
+    # @scenario quality/architecture-facts#Active baseline mismatch fails
     def test_change_facts_active_mismatch_fails(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -468,6 +472,7 @@ class GateTest(unittest.TestCase):
             output)
         self.assertIn("change-facts: 1 mismatch(es)", output)
 
+    # @scenario quality/architecture-facts#Archived change after values match
     def test_change_facts_archived_match(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -477,6 +482,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("change-facts: ok (archived; after matches)", output)
 
+    # @scenario quality/architecture-facts#Valid amendment accepts archived mismatch
     def test_change_facts_archived_valid_amendment(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md",
@@ -525,6 +531,7 @@ class GateTest(unittest.TestCase):
                 "change-facts: ok (archived; amended: requirements, "
                 "archived_changes)", output)
 
+    # @scenario quality/architecture-facts#Prose-only fact mention is not a structured line
     def test_change_facts_archived_prose_only_amendment_fails(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md", "See amendment.md for correction.\n")
@@ -545,6 +552,7 @@ class GateTest(unittest.TestCase):
                 f"amendment.md: missing structured fact line for "
                 f"`requirements` with actual value {actual}", output)
 
+    # @scenario quality/architecture-facts#Missing or incomplete amendment fails
     def test_change_facts_archived_missing_and_incomplete_amendment(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -572,6 +580,7 @@ class GateTest(unittest.TestCase):
             f"amendment.md: missing structured fact line for `requirements` "
             f"with actual value {facts['requirements']}", output)
 
+    # @scenario quality/architecture-facts#Unreferenced amendment fails
     def test_change_facts_archived_unreferenced_amendment(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md", "No pointer here.\n")
@@ -588,6 +597,7 @@ class GateTest(unittest.TestCase):
             "amendment.md: not referenced as amendment.md in proposal.md, "
             "design.md or tasks.md", output)
 
+    # @scenario quality/architecture-facts#Substring reference does not count
     def test_change_facts_amendment_reference_requires_exact_token(self) -> None:
         change = "openspec/changes/archive/2026-12-19-archived-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -614,6 +624,7 @@ class GateTest(unittest.TestCase):
             self.assertIn(
                 "change-facts: ok (archived; amended: requirements)", output)
 
+    # @scenario quality/architecture-facts#Missing or malformed expected-facts fails closed
     def test_change_facts_expected_facts_errors_exit_2(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -697,6 +708,7 @@ class GateTest(unittest.TestCase):
 
     # --- facts extraction -------------------------------------------------
 
+    # @scenario quality/architecture-facts#Counts ignore non-authority trees and files
     def test_facts_ignore_non_authority_trees(self) -> None:
         before = docs_gate.collect_facts(self.root)
         self.write("build-verify/generated.hpp", "// build tree\n")
@@ -709,6 +721,7 @@ class GateTest(unittest.TestCase):
         after = docs_gate.collect_facts(self.root)
         self.assertEqual(before, after)
 
+    # @scenario quality/architecture-facts#Repeated extraction is stable
     def test_facts_repeat_stably(self) -> None:
         first = docs_gate.collect_facts(self.root)
         second = docs_gate.collect_facts(self.root)
@@ -726,6 +739,7 @@ class GateTest(unittest.TestCase):
     def test_passing_tree_passes(self) -> None:
         self.assert_passes()
 
+    # @scenario quality/architecture-facts#Stale value fails with document and line
     def test_stale_fact_names_document_line_and_values(self) -> None:
         path = self.root / "README.md"
         text = path.read_text()
@@ -764,6 +778,7 @@ class GateTest(unittest.TestCase):
                    docs_gate.FACTS_BEGIN + "\n")
         self.assert_fails("unbalanced markers")
 
+    # @scenario quality/architecture-facts#Write mode regenerates only the region
     def test_write_rewrites_only_region_and_is_idempotent(self) -> None:
         path = self.root / "docs" / "project-brief.md"
         before = path.read_text()
@@ -801,6 +816,7 @@ class GateTest(unittest.TestCase):
 
     # --- module table metadata -------------------------------------------
 
+    # @scenario quality/module-layering#A wrong documented rank fails
     def test_wrong_rank_names_document_line_and_ranks(self) -> None:
         path = self.root / "docs" / "project-brief.md"
         old = "| R3 | `exec` | `nexigen_exec` | STATIC | 2 | execution |"
@@ -816,12 +832,14 @@ class GateTest(unittest.TestCase):
         line = path.read_text().splitlines().index(new) + 1
         self.assertIn(f"docs/project-brief.md:{line}:", output)
 
+    # @scenario quality/module-layering#A missing module fails
     def test_missing_module_fails(self) -> None:
         text = (self.root / "docs" / "project-overview-rus.md").read_text()
         self.write("docs/project-overview-rus.md",
                    text.replace("| R1 | `runtime` | threads |\n", ""))
         self.assert_fails("docs/project-overview-rus.md: missing module `runtime`")
 
+    # @scenario quality/module-layering#A duplicated module fails
     def test_duplicate_row_fails_naming_both_lines(self) -> None:
         path = self.root / "docs" / "project-brief.md"
         text = path.read_text() + (
@@ -836,6 +854,7 @@ class GateTest(unittest.TestCase):
             f"docs/project-brief.md:{second}: module `runtime` is already "
             f"listed at line {first}", output)
 
+    # @scenario quality/module-layering#A second layer numbering fails
     def test_old_level_cell_fails(self) -> None:
         text = (self.root / "docs" / "project-brief.md").read_text()
         self.write("docs/project-brief.md",
@@ -857,6 +876,7 @@ class GateTest(unittest.TestCase):
             "core target is documented as `nexigen_bad`, but cmake/link-targets.tsv "
             "primary target is `nexigen_core`")
 
+    # @scenario quality/architecture-facts#Wrong library type fails
     def test_wrong_type_fails(self) -> None:
         path = self.root / "docs" / "architecture.md"
         text = path.read_text().replace(
@@ -895,6 +915,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("module `runtime` has 2 primary targets", output)
 
+    # @scenario quality/architecture-facts#Unresolvable target metadata fails
     def test_missing_library_declaration_fails(self) -> None:
         path = self.root / "src" / "core" / "CMakeLists.txt"
         path.write_text("add_library(nexigen_other STATIC sources.cpp)\n")
@@ -911,6 +932,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("target `nexigen_core` has multiple add_library declarations",
                       output)
 
+    # @scenario quality/architecture-facts#Documents without metadata columns still get rank checks
     def test_rank_only_table_passes_metadata_checks(self) -> None:
         self.assertIn("| R0 | `core` |", (self.root / "docs" /
                                           "project-overview-rus.md").read_text())
@@ -918,6 +940,7 @@ class GateTest(unittest.TestCase):
 
     # --- diagram rank and edge checks ------------------------------------
 
+    # @scenario quality/module-layering#A misplaced diagram node fails
     def test_misplaced_diagram_node_fails(self) -> None:
         diagram = DIAGRAM.replace('        EXEC["exec<br/>lifecycle"]\n', "")
         diagram = diagram.replace('        HUB["hub<br/>discovery"]\n',
@@ -945,6 +968,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("only the standalone `core` node may carry its rank", output)
         self.assertIn("`hub` must sit in a `ранг <n>` subgraph", output)
 
+    # @scenario quality/module-layering#An unparsable diagram fails instead of passing
     def test_unparsable_diagram_fails(self) -> None:
         diagram = """```mermaid
 flowchart TB
@@ -967,11 +991,13 @@ flowchart TB
                    + "\n## Diagram\n\n" + diagram)
         self.assert_fails("diagram is missing module `runtime`")
 
+    # @scenario quality/architecture-facts#Missing edge fails
     def test_missing_diagram_edge_fails(self) -> None:
         self.write("include/nexigen/chrono/timestamp.hpp",
                    "#pragma once\n#include <nexigen/core/result.hpp>\n")
         self.assert_fails("docs/architecture.md: missing edge chrono -> core")
 
+    # @scenario quality/architecture-facts#Extra edge fails
     def test_extra_diagram_edge_fails(self) -> None:
         diagram = DIAGRAM.replace(
             "    COM --> CORE\n",
@@ -988,6 +1014,7 @@ flowchart TB
         self.assertIn("docs/architecture.md:", output)
         self.assertIn("extra edge exec -> hub", output)
 
+    # @scenario quality/architecture-facts#Tools arrows are ignored
     def test_tools_arrows_are_ignored(self) -> None:
         diagram = DIAGRAM.replace(
             "    CORE[\"core · ранг 0<br/>vocabulary\"]\n",
@@ -1177,6 +1204,114 @@ flowchart TB
         self.assertIn("0099-old.md", output)
         self.write("docs/adr/README.md", original)
         self.assert_passes()
+
+
+    # @scenario quality/architecture-facts#Current tree yields exact deterministic counts
+    def test_current_tree_yields_exact_counts(self) -> None:
+        facts, errors = docs_gate.collect_facts(self.root)
+        self.assertEqual(errors, [])
+        self.assertEqual(facts, self.facts)
+        ranks = [line.split("\t")[0] for line in TABLE.splitlines()
+                 if line and not line.startswith("#")]
+        self.assertEqual(facts["modules"], len(ranks))
+        headers = list((self.root / "include" / "nexigen").rglob("*.hpp"))
+        self.assertEqual(facts["headers_total"], len(headers))
+        self.assertEqual(facts["headers_public"] + facts["headers_detail"],
+                         facts["headers_total"])
+
+    # @scenario quality/architecture-facts#Missing, duplicated or unbalanced markers fail
+    def test_missing_duplicated_and_unbalanced_markers_fail(self) -> None:
+        block = docs_gate.render_facts_block(self.facts)
+        self.write("README.md", "# README\n\nno facts region\n")
+        self.assert_fails("README.md: missing")
+        self.write("README.md", "# README\n\n" + block + "\n" + block)
+        self.assert_fails("README.md:")
+        self.assert_fails("duplicate")
+        self.write("README.md", "# README\n\n" + docs_gate.FACTS_END + "\n")
+        self.assert_fails("README.md: missing")
+        self.write("README.md", "# README\n\n" + docs_gate.FACTS_END + "\n"
+                   + docs_gate.FACTS_BEGIN + "\n")
+        self.assert_fails("unbalanced markers")
+
+    # @scenario quality/architecture-facts#README is covered too
+    def test_readme_is_covered(self) -> None:
+        path = self.root / "README.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text("# README\n\nno facts region\n", encoding="utf-8")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("README.md:", output)
+        path.write_text(original.replace("| `capabilities` | 2 |",
+                                         "| `capabilities` | 99 |"),
+                        encoding="utf-8")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("README.md:", output)
+        self.assertIn("fact `capabilities` is 99", output)
+
+    # @scenario quality/architecture-facts#Wrong target or header count fails
+    def test_wrong_target_and_header_count_fail(self) -> None:
+        path = self.root / "docs" / "project-brief.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text(original.replace(
+            "| R0 | `core` | `nexigen_core` |",
+            "| R0 | `core` | `nexigen_bad` |"), encoding="utf-8")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("core target is documented as `nexigen_bad`", output)
+        path.write_text(original.replace(
+            "| R0 | `core` | `nexigen_core` | STATIC | 1 |",
+            "| R0 | `core` | `nexigen_core` | STATIC | 99 |"), encoding="utf-8")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("core header count is documented as 99", output)
+        path.write_text(original, encoding="utf-8")
+        self.assert_passes()
+
+    # @scenario quality/architecture-facts#Diagram stays in sync with a new include
+    def test_diagram_stays_in_sync_with_new_include(self) -> None:
+        self.write("include/nexigen/chrono/timestamp.hpp",
+                   "#pragma once\n#include <nexigen/core/result.hpp>\n")
+        self.assert_fails("docs/architecture.md: missing edge chrono -> core")
+        path = self.root / "docs" / "architecture.md"
+        updated = path.read_text(encoding="utf-8").replace(
+            "    TOOLS[\"tools/* · nexigen-exec<br/>CLI\"]\n",
+            "    TOOLS[\"tools/* · nexigen-exec<br/>CLI\"]\n"
+            "    CHR --> CORE\n")
+        self.assertIn("CHR --> CORE", updated)
+        path.write_text(updated, encoding="utf-8")
+        self.assert_passes()
+
+    # @scenario quality/architecture-facts#Scenario tests cover facts, metadata, edges and writer
+    def test_scenario_suite_covers_facts_metadata_edges_and_writer(self) -> None:
+        required = (
+            "test_stale_fact_names_document_line_and_values",
+            "test_missing_facts_marker_fails",
+            "test_duplicate_facts_region_fails",
+            "test_wrong_target_fails",
+            "test_wrong_type_fails",
+            "test_wrong_header_count_fails",
+            "test_missing_diagram_edge_fails",
+            "test_extra_diagram_edge_fails",
+            "test_write_rewrites_only_region_and_is_idempotent",
+            "test_wrong_rank_names_document_line_and_ranks",
+            "test_misplaced_diagram_node_fails",
+        )
+        for name in required:
+            self.assertTrue(callable(getattr(GateTest, name, None)), name)
+
+    # @scenario quality/architecture-facts#Valid active change and legacy archive pass
+    def test_valid_active_change_and_legacy_archive_pass(self) -> None:
+        change = "openspec/changes/active-valid"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        self.write_change_facts(change)
+        self.assertFalse(
+            (self.root / "openspec/changes/archive/change-a" /
+             "expected-facts.tsv").exists())
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("expected-facts.tsv", output)
+
 
 
 if __name__ == "__main__":

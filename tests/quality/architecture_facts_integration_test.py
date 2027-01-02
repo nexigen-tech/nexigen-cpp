@@ -307,6 +307,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             self.assertEqual(amended_ctest.returncode, 0,
                              amended_ctest.stdout + amended_ctest.stderr)
 
+    # @scenario quality/architecture-facts#Shared runner and CTest fail together
     def test_shared_runner_and_ctest_fail_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = self.root
@@ -369,6 +370,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             self.assertIn("fact `capabilities` is 68",
                           log.read_text(encoding="utf-8"))
 
+    # @scenario quality/architecture-facts#Active change without expected-facts fails the static gate
     def test_shared_runner_fails_on_active_change_without_expected_facts(
             self) -> None:
         with tempfile.TemporaryDirectory():
@@ -498,6 +500,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                 "change-facts: ok (archived; amended: requirements, "
                 "archived_changes)", result.stdout)
 
+    # @scenario quality/architecture-facts#A drifting document blocks a commit
     def test_precommit_hook_blocks_staged_stale_document(self) -> None:
         with tempfile.TemporaryDirectory():
             root = self.root

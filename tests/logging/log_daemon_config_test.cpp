@@ -77,6 +77,7 @@ void test_log_daemon_config_round_trip() {
 
     LogDaemonDraft json_parsed{};
     nexigen::logging::from_json(with_unknown, json_parsed);
+    // @scenario quality/code-structure#Previously accepted JSON is still accepted
     // @scenario logging/config-json#Unknown keys are ignored and valid documents apply
     NX_CHECK(nlohmann::json(json_parsed) == document);
 

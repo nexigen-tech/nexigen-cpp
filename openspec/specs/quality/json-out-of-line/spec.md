@@ -49,9 +49,7 @@ include. The definition SHALL be visible to the linker through the module librar
 
 ### Requirement: Progress is tracked by direct carriers
 
-The repository SHALL record `json_direct_carriers` — the number of public headers that include
-`nlohmann/json.hpp` directly — with a ceiling, monotonicity and a dated target equal to the
-non-convertible floor. The value SHALL drop in the same change that converts headers.
+The repository SHALL record `json_direct_carriers` — the number of public headers that include `nlohmann/json.hpp` directly — with a shrink-only ceiling, monotonicity and a target equal to the measured non-convertible floor without a date. The value SHALL drop in the same change that converts headers.
 
 #### Scenario: A wave lowers the count
 
@@ -65,16 +63,12 @@ non-convertible floor. The value SHALL drop in the same change that converts hea
 
 ### Requirement: The reachable floor of the approach is recorded
 
-The share target SHALL reflect what the out-of-line pairs can reach; the value that would require
-a different program (compiled parsing out of `json_field`, the settings loaders and the other
-non-convertible carriers) SHALL be recorded with the reason, not carried as a date.
+The share target SHALL reflect what the out-of-line pairs can reach; the value that would require a different program (compiled parsing out of `json_field`, the settings loaders and the other non-convertible carriers) SHALL be recorded with the reason, not carried as a date.
 
 #### Scenario: The target matches the floor
 
 - **WHEN** the budget file is read
-- **THEN** `json_reach_share` targets the measured floor of this program, and the ADR records
-  both the earlier ambition that the pair program now meets and the parser program that would be
-  needed to go below the floor
+- **THEN** `json_reach_share` targets the measured floor of this program, and the ADR records both the earlier ambition that the pair program now meets and the parser program that would be needed to go below the floor
 
 #### Scenario: Waves are named
 
@@ -98,4 +92,4 @@ A public header that defines a `to_json` template or diagnostic JSON helper SHAL
 #### Scenario: The non-convertible floor is recorded
 
 - **WHEN** `quality/build-budget.tsv` is read after the wave
-- **THEN** `json_direct_carriers` is lowered from 16 to the measured 8 and `json_reach_share` from 7.9 % to the measured 1.8 %, both citing the wave ADR, while the remaining keepers and reachable count are recorded in that ADR
+- **THEN** `json_direct_carriers` is lowered from 16 to the measured 6 and `json_reach_share` from 7.9 % to the measured 1.5 %, both citing the recorded ADRs, while the remaining keepers and reachable count are recorded there

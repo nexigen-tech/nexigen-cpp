@@ -6,6 +6,8 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,16 +77,19 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/module-layering#An upward include fails the check
     def test_upward_include_fails(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/high/b.hpp>\n")
         self.assert_fails("include/nexigen/low/a.hpp:2: low -> high (nexigen/high/b.hpp)")
 
+    # @scenario quality/module-layering#A same-rank include fails the check
     def test_same_rank_include_fails(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/mid/b.hpp>\n")
         self.assert_fails("low -> mid")
 
+    # @scenario quality/module-layering#A downward include passes
     def test_downward_include_passes(self) -> None:
         self.write("include/nexigen/high/a.hpp",
                    "#pragma once\n#include <nexigen/low/b.hpp>\n")
@@ -106,10 +111,13 @@ class GateTest(unittest.TestCase):
                    "// pin_self is mentioned here as history.\nstruct Note {};\n")
         self.assert_passes()
 
+    # @scenario quality/module-layering#A module missing from the table is rejected
     def test_unranked_module_is_rejected(self) -> None:
         (self.root / "include" / "nexigen" / "mystery").mkdir()
         self.assert_fails("unranked module")
 
+    # @scenario quality/detail-privacy#Another module's detail is still forbidden
+    # @scenario quality/module-layering#A foreign detail include fails the check
     def test_foreign_detail_include_fails(self) -> None:
         self.write("include/nexigen/high/a.hpp",
                    "#pragma once\n#include <nexigen/low/detail/b.hpp>\n")
@@ -155,6 +163,7 @@ class GateTest(unittest.TestCase):
         ])
         self.assert_fails("duplicate header")
 
+    # @scenario quality/module-layering#A daemon may use its own module's detail
     def test_daemon_may_include_its_own_module_detail(self) -> None:
         self.write("tools/nexigen-metricsd/main.cpp",
                    "#include <nexigen/metrics/detail/x.hpp>\n")
@@ -165,6 +174,7 @@ class GateTest(unittest.TestCase):
                    "#include <nexigen/low/detail/x.hpp>\n")
         self.assert_fails("nexigen-metricsd -> low (nexigen/low/detail/x.hpp)")
 
+    # @scenario quality/module-layering#core detail is baselined
     def test_core_detail_include_needs_a_count_row(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/core/detail/json_field.hpp>\n")
@@ -180,12 +190,14 @@ class GateTest(unittest.TestCase):
                          "\tmoved with the payload\n"]
         self.assert_fails("core/detail includes grew from 0 to 1")
 
+    # @scenario quality/module-layering#A core-detail row with no remaining include fails as stale
     def test_stale_core_detail_count_row_fails(self) -> None:
         self.baseline = ["low\t3\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
                          "\tmoved with the payload\n"]
         self.assert_fails("stale row, the violation no longer exists: low "
                           "core-detail-count nexigen/core/detail (delete the row)")
 
+    # @scenario quality/module-layering#A duplicate core-detail row fails
     def test_duplicate_core_detail_count_rows_fail(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/core/detail/json_field.hpp>\n")
@@ -198,6 +210,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("baseline:3: duplicate core-detail-count row for low", output)
         self.assertNotIn("grew from", output)
 
+    # @scenario quality/module-layering#A shim forwards upward without failing
     def test_shim_forwards_without_failing(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",
@@ -206,6 +219,7 @@ class GateTest(unittest.TestCase):
                    "namespace nexigen::high { using low::New; }\n")
         self.assert_passes()
 
+    # @scenario quality/module-layering#Internal use of a shim fails
     def test_shim_internal_use_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",
@@ -236,6 +250,7 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate("high\t1\t2027-03-31\tfixture shim\n")
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/shim-retirement#A new shim exceeds the budget
     def test_shim_above_budget_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         for name in ("old", "older"):
@@ -247,6 +262,7 @@ class GateTest(unittest.TestCase):
         self.assertIn("high has 2 shim(s), budget 1", output)
         self.assertIn("nexigen/high/old.hpp", output)
 
+    # @scenario quality/shim-retirement#A removal lowers the row
     def test_stale_shim_budget_row_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",
@@ -256,6 +272,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("row for high is stale at 2, measured 1", output)
 
+    # @scenario quality/shim-retirement#An expired non-zero row fails
     def test_expired_shim_budget_row_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",
@@ -281,6 +298,7 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate("high\t0\t2027-03-31\tfixture shim\n")
         self.assertEqual(code, 0, output)
 
+    # @scenario quality/shim-retirement#A dangling shim fails
     def test_dangling_shim_fails(self) -> None:
         self.write("include/nexigen/high/old.hpp",
                    "// nexigen-shim: forwards to nexigen/low/missing.hpp\n"
@@ -290,6 +308,8 @@ class GateTest(unittest.TestCase):
         self.assertIn("target does not exist", output)
         self.assertIn("nexigen/low/missing.hpp", output)
 
+    # @scenario quality/shim-retirement#A shim with extra content fails
+    # @scenario quality/module-layering#A shim with extra content fails
     def test_shim_with_extra_content_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",
@@ -298,6 +318,7 @@ class GateTest(unittest.TestCase):
                    "struct Extra {};\n")
         self.assert_fails("marked shim contains content of its own")
 
+    # @scenario quality/module-layering#A new violation is not covered by the baseline
     def test_new_violation_is_not_covered_by_the_baseline(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/high/b.hpp>\n")
@@ -319,11 +340,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("moved to line 4", output)
 
+    # @scenario quality/module-layering#A fixed violation leaves a stale row
     def test_fixed_violation_leaves_a_stale_row(self) -> None:
         self.baseline = ["include/nexigen/low/a.hpp\t2\trank\tnexigen/high/b.hpp"
                          "\t2027-03-31\taccepted at the gate introduction\n"]
         self.assert_fails("stale row")
 
+    # @scenario quality/module-layering#An expired row fails
     def test_expired_row_fails(self) -> None:
         self.write("include/nexigen/low/a.hpp",
                    "#pragma once\n#include <nexigen/high/b.hpp>\n")
@@ -350,11 +373,122 @@ class GateTest(unittest.TestCase):
         self.assert_fails("contracts -> exec (nexigen/exec/state.hpp)")
 
     # @scenario contracts/shared-contracts#Repository code uses the new paths
+    # @scenario quality/shim-retirement#Repository code uses the new path
     def test_repository_has_no_shim_headers(self) -> None:
         shims, errors, violations = layering.read_shims(REPO_ROOT)
         self.assertEqual(errors, [])
         self.assertEqual(violations, [])
         self.assertEqual(shims, {})
+
+
+    # @scenario quality/shim-retirement#No release, no shim
+    def test_no_release_no_shim_and_changelog_records_path(self) -> None:
+        tags = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "tag"],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(tags.returncode, 0, tags.stderr)
+        self.assertEqual(tags.stdout.splitlines(), [])
+        shims, errors, violations = layering.read_shims(REPO_ROOT)
+        self.assertEqual(errors, [])
+        self.assertEqual(violations, [])
+        self.assertEqual(shims, {})
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("BREAKING source API", changelog)
+        self.assertIn("moved", changelog)
+
+    # @scenario quality/shim-retirement#A released path keeps one window
+    def test_positive_budget_row_allows_one_shim_window(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t1\t2027-03-31\tone release window\n")
+        self.assertEqual(code, 0, output)
+        self.write("include/nexigen/high/old.hpp", "#pragma once\n")
+        code, output = self.run_gate("high\t1\t2027-03-31\tone release window\n")
+        self.assertEqual(code, 1, output)
+        self.assertIn("row for high is stale at 1, measured 0", output)
+        code, output = self.run_gate("high\t0\t2027-03-31\tremoved after release\n")
+        self.assertEqual(code, 0, output)
+
+    # @scenario quality/shim-retirement#Removing the last shim removes its test
+    def test_removed_last_shim_has_no_compat_test(self) -> None:
+        self.assertFalse(
+            (REPO_ROOT / "tests" / "contracts" / "shim_compat_test.cpp").exists())
+        shims, errors, violations = layering.read_shims(REPO_ROOT)
+        self.assertEqual((errors, violations, shims), ([], [], {}))
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertNotIn("shim_compat_test", cmake)
+
+
+    # @scenario quality/module-layering#The baseline is empty at the end of this change
+    def test_repository_baseline_is_empty(self) -> None:
+        text = (REPO_ROOT / "cmake" / "layering-baseline.tsv").read_text(
+            encoding="utf-8")
+        rows = [line for line in text.splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertEqual(rows, [])
+
+    # @scenario quality/module-layering#The baseline holds no rows
+    def test_repository_baseline_holds_no_rows(self) -> None:
+        text = (REPO_ROOT / "cmake" / "layering-baseline.tsv").read_text(
+            encoding="utf-8")
+        header = text.splitlines()[0]
+        self.assertTrue(header.startswith("# file\tline\trule\tinclude\tdeadline\treason"))
+        self.assertEqual(text.strip(), header)
+
+    # @scenario quality/module-layering#Hooks run the check
+    def test_hooks_and_static_runner_run_layering(self) -> None:
+        for hook in (".githooks/pre-commit", ".githooks/pre-push"):
+            text = (REPO_ROOT / hook).read_text(encoding="utf-8")
+            self.assertIn("scripts/run-quality-gates.sh", text, hook)
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"check_layering"', runner)
+        validate = (REPO_ROOT / "scripts" / "validate.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("python3 cmake/check_layering.py", validate)
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        self.assertIn("python3 cmake/check_layering.py --root .", ci)
+
+    # @scenario quality/module-layering#Test suite and runner agree
+    def test_suite_and_runner_agree_on_layering(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake" / "check_layering.py"),
+             "--root", str(REPO_ROOT)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("layering: ok", result.stdout)
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertIn("add_test(NAME nexigen_layering_gate", cmake)
+        self.assertIn("cmake/check_layering.py", cmake)
+
+    # @scenario quality/module-layering#Missing interpreter is reported as skipped
+    def test_missing_interpreter_is_reported_as_skipped(self) -> None:
+        cmake = (REPO_ROOT / "tests" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        self.assertIn("layering: skipped (python3 not found)", cmake)
+        self.assertIn("layering selftest: skipped (python3 not found)", cmake)
+        self.assertIn("SKIP_RETURN_CODE 77", cmake)
+
+    # @scenario quality/module-layering#The hook runs the parity check
+    def test_hook_and_runner_run_architecture_docs_parity(self) -> None:
+        for hook in (".githooks/pre-commit", ".githooks/pre-push"):
+            text = (REPO_ROOT / hook).read_text(encoding="utf-8")
+            self.assertIn("scripts/run-quality-gates.sh", text, hook)
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"check_architecture_docs"', runner)
+        validate = (REPO_ROOT / "scripts" / "validate.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("cmake/check_architecture_docs.py", validate)
+        docs = (REPO_ROOT / "docs" / "agents" / "quality-gates.md").read_text(
+            encoding="utf-8")
+        self.assertIn("check_architecture_docs.py", docs)
+
 
 
 if __name__ == "__main__":
